@@ -10,6 +10,7 @@ if (!is_file($stubRoot . '/autoload.php')) {
 }
 
 require_once $stubRoot . '/autoload.php';
+require_once __DIR__ . '/stream-media.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool
 {
@@ -287,6 +288,8 @@ PEM;
     check($invalid, BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode($certificate . "\n-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----")), 'Files with a private key section are rejected');
     check('The certificate file exceeds 64 KiB.', BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode(str_repeat('X', 64 * 1024 + 1))), 'Oversized files are rejected');
     check($saved, IPS_GetConfiguration($gateway), 'Rejected uploads preserve the saved certificate and surrounding settings');
+
+    checkStreamMedia($gatewayModule, $cameraModule);
 
     echo "BlueIris integration checks passed.\n";
 } finally {

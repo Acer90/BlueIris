@@ -2,6 +2,33 @@
 
 declare(strict_types=1);
 
+// PHP's built-in HTTP server does not accept TLS connections.
+if (PHP_SAPI === 'cli') {
+    $context = stream_context_create(['ssl' => ['local_cert' => $argv[1]]]);
+    $server = stream_socket_server('tls://127.0.0.1:0', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+    if ($server === false) {
+        exit(1);
+    }
+    echo stream_socket_get_name($server, false), "\n";
+    fflush(STDOUT);
+
+    while (($client = @stream_socket_accept($server, 15)) !== false) {
+        stream_set_timeout($client, 2);
+        $request = fgets($client);
+        while (($header = fgets($client)) !== false && trim($header) !== '') {
+        }
+
+        $path = is_string($request) ? parse_url(explode(' ', $request)[1] ?? '', PHP_URL_PATH) : '';
+        if (is_string($path) && preg_match('~^/mjpg/(?:Cam%20One|@index)/video\.mjpg$~', $path) === 1) {
+            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nConnection: close\r\n\r\n--frame\r\n");
+        } else {
+            fwrite($client, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+        fclose($client);
+    }
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $_SERVER['REQUEST_URI'] !== '/json') {
     http_response_code(404);
     return;

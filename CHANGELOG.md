@@ -5,6 +5,7 @@
 - Gateway und MJPEG-Stream können über HTTPS mit Zertifikatsprüfung verbunden werden. Vorhandene Stream-Medien lassen sich über ihre bisherige Medien-ID auf die neue Adresse umstellen.
 - Das Gateway kann ein öffentliches PEM-Zertifikat für die HTTPS-API und die Prüfung von MJPEG-Streams verwenden.
 - Das Gateway importiert öffentliche PEM-Zertifikatdateien über die Symcon-Konsole. Der manuelle PEM-Editor ist standardmäßig eingeklappt.
+- **Stream-Adresse aktualisieren** pflegt RTSPS für Symcon-Kacheln und HTTPS-MJPEG für IPSView in zwei Medienobjekten. Vorhandene Medien-IDs bleiben erhalten. Achtung: Wähle für bisher mit `Stream` verknüpfte IPSView-Ansichten einmal das Medium `MJPEG`.
 
 ## Fixes
 
@@ -13,3 +14,4 @@
 - Der Konfigurator ordnet Kameras und Systeminstanzen ihrem jeweiligen Blue-Iris-Gateway zu. Bereits eingerichtete Kameras bleiben auch ohne aktuelle Erkennung sichtbar.
 - Kamerastatus wird nur an die Instanz mit dem passenden Kurznamen weitergegeben. Sonderzeichen in neu angelegten Stream-URLs werden korrekt kodiert.
 - Kamera- und Systembefehle geben die dokumentierten PTZ- und Systemoptionen korrekt an Blue Iris weiter.
+- **Stream-Medien Datei erstellen** ergänzt bei einem HTTPS-Gateway das fehlende MJPEG-Medium, wenn bereits ein RTSP- oder RTSPS-Medium existiert. Dessen Adresse und Medien-ID bleiben erhalten.

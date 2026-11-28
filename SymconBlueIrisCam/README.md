@@ -36,11 +36,18 @@ Dieses Modul dient zum Abrufen und Steuern einer einzeln Kamera in BlueIris.
    4. Erstellen der Module über den Konfigurator
 
 ## 4. Hinweise zur Verwendung
-Lege das Kameramodul über den Konfigurator an. **Create Stream Media File** legt das Stream-Medienobjekt unter der Instanz an. Ein bereits vorhandenes `Stream`-Objekt wird weiterverwendet.
+Lege das Kameramodul über den Konfigurator an. **Stream-Medien Datei erstellen** legt die Medien unter der Kamerainstanz an. Bei einem HTTPS-Gateway entstehen zwei Medien.
 
-Nach einem Wechsel des Gateway-Protokolls, -Ports oder der Zugangsdaten aktualisiert **Stream-Adresse aktualisieren** das vorhandene Medienobjekt unter derselben ID. Bei HTTPS wird die neue Adresse vor dem Speichern mit Zertifikatsprüfung auf eine MJPEG-Antwort geprüft.
+- **Stream** (`Stream`) verwendet RTSPS für die Symcon-Kachel-Visualisierung.
+- **MJPEG** (`MJPEG`) verwendet HTTPS für IPSView.
 
-Für die HTTPS-Prüfung übernimmt die Kamera das optionale PEM-Zertifikat aus dem Gateway. Das Medienobjekt enthält die Stream-Adresse für die Wiedergabe durch Symcon.
+Ist nur ein RTSP- oder RTSPS-Medium mit dem Ident `Stream` vorhanden, ergänzt die Aktion bei einem HTTPS-Gateway das fehlende MJPEG-Medium. Die Adresse und die ID des vorhandenen Mediums bleiben gleich.
+
+**Stream-Adresse aktualisieren** verwendet die aktuelle Gateway-Adresse und den Blue-Iris-Kurznamen der Kamera oder Gruppe. Es aktualisiert beide Medien unter ihren bestehenden IDs und ergänzt ein fehlendes Medienobjekt, wenn eines der beiden bereits existiert. Namen und Optionen vorhandener Medien bleiben erhalten, etwa `decode=-1` beim RTSPS-Stream. Die beiden Blue-Iris-Gruppen verwenden `index` und `@index`.
+
+Wenn bisher nur `Stream` vorhanden war, übernimmt dieses Objekt bei der Aktualisierung die RTSPS-Adresse unter derselben ID. Wähle in IPSView für Ansichten, die bisher auf `Stream` verwiesen haben, anschließend das Medium mit Ident `MJPEG`. Ein bereits eingebundenes MJPEG-Medium kann den Ident `MJPEG` erhalten, damit die Aktion seine vorhandene ID verwendet.
+
+Das Modul prüft die HTTPS-MJPEG-Adresse mit dem optionalen Gateway-PEM, bevor es die Medien speichert. Die Kachel-Wiedergabe übernimmt Symcon über RTSPS am konfigurierten HTTPS-Port. Ein HTTP-Gateway kann weiterhin bestehende MJPEG-Adressen aktualisieren.
 
 ## 5. Einrichten im Modul
     

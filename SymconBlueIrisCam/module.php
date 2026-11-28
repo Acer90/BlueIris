@@ -1,10 +1,10 @@
 <?php
 
     require_once __DIR__ . '/../libs/DataMessage.php';
-require_once __DIR__ . '/../libs/TlsTrust.php';
+require_once __DIR__ . '/../libs/StreamMedia.php';
 
     use BlueIris\DataMessage;
-use BlueIris\TlsTrust;
+use BlueIris\StreamMedia;
 
     // Klassendefinition
     class SymconBlueIrisCam extends IPSModule {
@@ -262,101 +262,25 @@ use BlueIris\TlsTrust;
             return $this->SendDataToParent(DataMessage::encode(DataMessage::CAMERA_REQUEST, $sendData));
         }
 
-        public function CreateMediaFile(){
-            if (@IPS_GetObjectIDByIdent("Stream", $this->InstanceID) !== false) {
-                return;
-            }
-
-            $stream = $this->GetStreamConnection();
-            if ($stream === null || !$this->CanOpenStream($stream['url'], $stream['tlsCertificate'])) {
-                return;
-            }
-
-            $mediaID = IPS_CreateMedia(3);
-            if (!IPS_SetMediaFile($mediaID, $stream['url'], true)) {
-                IPS_DeleteMedia($mediaID, false);
-                return;
-            }
-            IPS_SetName($mediaID, "Stream");
-            IPS_SetParent($mediaID, $this->InstanceID);
-            IPS_SetIdent($mediaID, "Stream");
+        public function CreateMediaFile()
+        {
+            $this->ApplyStreamMedia(true);
         }
 
         public function UpdateMediaFile(): bool
         {
-            $mediaID = @IPS_GetObjectIDByIdent("Stream", $this->InstanceID);
-            if ($mediaID === false || !IPS_MediaExists($mediaID) || IPS_GetMedia($mediaID)['MediaType'] !== 3) {
-                return false;
-            }
-
-            $stream = $this->GetStreamConnection();
-            if ($stream === null || !$this->CanOpenStream($stream['url'], $stream['tlsCertificate'])) {
-                return false;
-            }
-
-            return IPS_SetMediaFile($mediaID, $stream['url'], true);
+            return $this->ApplyStreamMedia(false);
         }
 
-        private function GetStreamConnection(): ?array
+        private function ApplyStreamMedia(bool $create): bool
         {
             $shortName = $this->ReadPropertyString("ShortName");
             if ($shortName === '') {
-                return null;
+                return false;
             }
 
             $response = $this->SendDataToParent(DataMessage::encode(DataMessage::CAMERA_REQUEST, ['cmd' => 'GetLink']));
-            $stream = is_string($response) ? json_decode($response, true) : null;
-            if (!is_string($stream['link'] ?? null) || $stream['link'] === '') {
-                return null;
-            }
-            $certificate = $stream['tlsCertificate'] ?? '';
-            if (!is_string($certificate)) {
-                return null;
-            }
-
-            $url = $stream['link'] . '/mjpg/' . rawurlencode($shortName) . '/video.mjpg';
-            $user = $stream['user'] ?? '';
-            $password = $stream['pw'] ?? '';
-            if (is_string($user) && $user !== '' && is_string($password) && $password !== '') {
-                $url .= '?' . http_build_query(['user' => $user, 'pw' => $password], '', '&', PHP_QUERY_RFC3986);
-            }
-            return ['url' => $url, 'tlsCertificate' => $certificate];
-        }
-
-        private function CanOpenStream(string $url, string $certificate): bool
-        {
-            if (strpos($url, 'https://') !== 0) {
-                return true;
-            }
-            if (!function_exists('curl_init')) {
-                return false;
-            }
-
-            $received = false;
-            $handle = curl_init($url);
-            if ($handle === false) {
-                return false;
-            }
-            curl_setopt_array($handle, [
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT        => 5,
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$received): int {
-                    $received = $chunk !== '';
-                    return 0;
-                }
-            ]);
-            if (!TlsTrust::configure($handle, $certificate)) {
-                return false;
-            }
-            curl_exec($handle);
-
-            $type = (string) curl_getinfo($handle, CURLINFO_CONTENT_TYPE);
-            return $received
-                && curl_errno($handle) === CURLE_WRITE_ERROR
-                && curl_getinfo($handle, CURLINFO_HTTP_CODE) === 200
-                && stripos($type, 'multipart/x-mixed-replace') === 0;
+            $connection = is_string($response) ? json_decode($response, true) : null;
+            return is_array($connection) && StreamMedia::apply($this->InstanceID, $shortName, $connection, $create);
         }
     }
