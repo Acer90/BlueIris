@@ -245,9 +245,12 @@ class BlueIrisGateway extends IPSModule
         $cameras = $this->ReadCameraList($session);
         if ($cameras !== null) {
             $configuratorCameras = [];
+            $camerasWithoutSignal = [];
+            $cameraSignalKnown = true;
             foreach ($cameras as $camera) {
                 $shortName = $camera['optionValue'] ?? null;
                 if (!is_string($shortName) || $shortName === '') {
+                    $cameraSignalKnown = false;
                     continue;
                 }
 
@@ -256,6 +259,19 @@ class BlueIrisGateway extends IPSModule
                     'shortName' => $shortName,
                     'ptz'       => (bool) ($camera['ptz'] ?? false)
                 ];
+
+                $cameraKey = strtolower($shortName);
+                $isGroup = $cameraKey === 'index' || str_starts_with($shortName, '@') || is_array($camera['group'] ?? null);
+                if (!$isGroup && !in_array($camera['isEnabled'] ?? null, [false, 0, '0'], true)) {
+                    $noSignal = $camera['isNoSignal'] ?? null;
+                    if (in_array($noSignal, [true, 1, '1'], true)) {
+                        $name = $camera['optionDisplay'] ?? null;
+                        $camerasWithoutSignal[$cameraKey] = is_string($name) && trim($name) !== '' ? trim($name) : $shortName;
+                    } elseif (!in_array($noSignal, [false, 0, '0'], true)) {
+                        $cameraSignalKnown = false;
+                    }
+                }
+
                 $this->SendDataToChildren(DataMessage::encode(DataMessage::CAMERA_UPDATE, [
                     'sname'   => $shortName,
                     'cmd'     => 'CamList',
@@ -267,6 +283,13 @@ class BlueIrisGateway extends IPSModule
                 'cmd'     => 'CamList',
                 'payload' => $configuratorCameras
             ]));
+
+            if ($cameraSignalKnown) {
+                $this->SendDataToChildren(DataMessage::encode(DataMessage::SYSTEM_UPDATE, [
+                    'cmd'     => 'CameraSignal',
+                    'payload' => array_values($camerasWithoutSignal)
+                ]));
+            }
         }
 
         $status = $this->Request('status', [], $session);

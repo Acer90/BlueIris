@@ -47,6 +47,7 @@ function mediaID(int $camera)
 IPS\Kernel::reset();
 IPS_CreateVariableProfile('~Switch', 0);
 IPS_CreateVariableProfile('~Intensity.100', 1);
+IPS_CreateVariableProfile('~UnixTimestamp', 1);
 IPS\ModuleLoader::loadLibrary($root . '/library.json');
 
 class TimedBlueIrisGateway extends BlueIrisGateway
@@ -145,12 +146,23 @@ try {
 
     $recording = IPS_GetObjectIDByIdent('isRecording', $camera);
     $cpu = IPS_GetObjectIDByIdent('CPU', $system);
+    $healthPollStart = time();
     BlueIrisGateway_SyncData($gateway);
     check(true, value($camera, 'isRecording'), 'Matching camera is updated and the camera with a longer name is ignored');
     check(false, value($otherCamera, 'isRecording'), 'Camera on the other gateway is untouched');
     check(36, value($system, 'CPU'), 'System status arrives through the gateway');
     check(64.0, value($system, 'Mem'), 'RAM bytes are converted to MiB');
     check(0, value($otherSystem, 'CPU'), 'Other gateway system is untouched');
+    $healthTimeID = IPS_GetObjectIDByIdent('LastSuccessfulConnection', $system);
+    $healthTime = GetValue($healthTimeID);
+    check(true, $healthTime >= $healthPollStart && $healthTime <= time(), 'Successful status records the local connection time');
+    check('~UnixTimestamp', IPS_GetVariable($healthTimeID)['VariableProfile'], 'Connection time uses the built-in timestamp profile');
+    check(0, value($otherSystem, 'LastSuccessfulConnection'), 'Health is scoped to the connected gateway');
+    check('Eingang Süd', value($system, 'CamerasWithoutSignal'), 'Only enabled individual cameras are listed once');
+    check(3, value($system, 'Warnings'), 'The Blue Iris warning count accepts the returned integer string');
+    $storage = "Test A: 1.5 GiB free of 4.0 GiB, 0.5 GiB used by Blue Iris, 3.0 GiB allocated | overallocated by 1.0 GiB\n"
+        . 'Test B: 4.0 GiB free of 4.0 GiB, 0.0 GiB used by Blue Iris, 1.0 GiB allocated';
+    check($storage, value($system, 'StorageStatus'), 'Storage distinguishes free space from Blue Iris allocation');
 
     $rows = formValues($configurator);
     check($system, $rows[0]['instanceID'], 'Configurator uses this gateway system');
@@ -168,6 +180,12 @@ try {
     $systemInterface->ReceiveData('{"Buffer":"{}"}');
     check(null, $gatewayInterface->ForwardData('{"Buffer":[] }'), 'Malformed command does not reach Blue Iris');
     check(true, value($camera, 'isRecording'), 'Malformed messages preserve camera status');
+
+    $systemInterface->ReceiveData(BlueIris\DataMessage::encode(BlueIris\DataMessage::SYSTEM_UPDATE, [
+        'cmd' => 'CameraSignal', 'payload' => []
+    ]));
+    check('None', value($system, 'CamerasWithoutSignal'), 'A complete signal report with no outages clears the list');
+    BlueIrisGateway_SyncData($gateway);
 
     check(['camera' => 'Front.1', 'enable' => false], json_decode($cameraInterface->CamConfig(null, false), true), 'Camera config keeps optional false values');
     check('success', SymconBlueIrisCam_PTZ($camera, 1, 1), 'PTZ passes the up/down option');
@@ -227,6 +245,12 @@ try {
     IPS_ApplyChanges($gateway);
     check('ERROR', BlueIrisGateway_Login($gateway), 'Wrong credentials return the legacy error value');
     check(205, IPS_GetInstance($gateway)['InstanceStatus'], 'Wrong credentials set the instance status');
+    SetValue($healthTimeID, 100);
+    BlueIrisGateway_SyncData($gateway);
+    check(100, GetValue($healthTimeID), 'A failed connection cannot advance the last success');
+    check('Eingang Süd', value($system, 'CamerasWithoutSignal'), 'A failed poll retains the last camera signal state');
+    check(3, value($system, 'Warnings'), 'A failed poll retains the last warning count');
+    check($storage, value($system, 'StorageStatus'), 'A failed poll retains the last storage state');
     IPS_SetProperty($gateway, 'Password', 'fixture-password');
     IPS_ApplyChanges($gateway);
 
@@ -239,6 +263,7 @@ try {
     IPS_ApplyChanges($system);
     check($recording, IPS_GetObjectIDByIdent('isRecording', $camera), 'Reapplying does not replace camera variables');
     check($cpu, IPS_GetObjectIDByIdent('CPU', $system), 'Reapplying does not replace system variables');
+    check($healthTimeID, IPS_GetObjectIDByIdent('LastSuccessfulConnection', $system), 'Reapplying preserves health variable IDs');
     check($media, mediaID($camera), 'Reapplying preserves the stream media object');
 
     check('{}', BlueIrisGateway_SendJSONData($gateway, 'timeout', '{}'), 'A connected server that stalls times out');

@@ -38,6 +38,17 @@
 ## 4. Hinweise zur Verwendung
 Dieses Modul sollten über den Configurator angelegt werden
 
+Die Störungsübersicht steht in den Variablen unter der Systeminstanz. Sie verwendet die reguläre Status- und Kameraabfrage des Gateways.
+
+| Variable | Bedeutung |
+| --- | --- |
+| Letzte erfolgreiche Verbindung (`LastSuccessfulConnection`) | Zeitpunkt der letzten erfolgreichen Statusabfrage laut Symcon-Systemzeit. Bei einem Verbindungsfehler bleibt er stehen. |
+| Kameras ohne Signal (`CamerasWithoutSignal`) | Namen der aktivierten Kameras, für die Blue Iris Signalverlust meldet. Kameragruppen werden ausgelassen. |
+| Blue-Iris-Warnungen (`Warnings`) | Anzahl der von Blue Iris für das Gateway-Konto gemeldeten Warnungen. Die Meldungstexte stehen bei aktivierter Option `GetLog` in der vorhandenen Log-Variable. |
+| Speicherstatus (`StorageStatus`) | Pro Laufwerk tatsächlich freier Speicher, Gesamtkapazität, von Blue Iris belegter und zugewiesener Speicher in GiB. Eine Überbelegung wird zusätzlich angezeigt. |
+
+Die Übersicht behält bei fehlgeschlagenen Abfragen die zuletzt empfangenen Werte.
+
 ## 5. Einrichten im Modul
     
 - Das Interval legt fest wie oft Clips Alerts und Logs von BlueIris abgerufen werden

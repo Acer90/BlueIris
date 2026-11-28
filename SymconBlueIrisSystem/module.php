@@ -53,6 +53,10 @@
             $this->RegisterVariableFloat("Mem",  $this->Translate("Memory"), "BlueIris.Mb", 3);
             $this->RegisterVariableString("Uptime",  $this->Translate("Uptime"), "", 4);
             $this->RegisterVariableString("Schedule",  $this->Translate("Schedule"), "", 4);
+            $this->RegisterVariableInteger('LastSuccessfulConnection', $this->Translate('Last successful connection'), '~UnixTimestamp', 5);
+            $this->RegisterVariableString('CamerasWithoutSignal', $this->Translate('Cameras without signal'), '', 6);
+            $this->RegisterVariableInteger('Warnings', $this->Translate('Blue Iris warnings'), '', 7);
+            $this->RegisterVariableString('StorageStatus', $this->Translate('Storage status'), '', 8);
 
             if($this->ReadPropertyBoolean("GetClips")){
                 $this->RegisterVariableString("Clips",  $this->Translate("Clips"), "", 11);
@@ -96,11 +100,24 @@
         public function ReceiveData($JSONString)
         {
             $message = DataMessage::decode($JSONString, DataMessage::SYSTEM_UPDATE);
-            if (($message['cmd'] ?? null) !== 'Status' || !is_array($message['payload'] ?? null)) {
+            $payload = $message['payload'] ?? null;
+            if (!is_array($payload)) {
                 return;
             }
 
-            $status = $message['payload'];
+            if ($message['cmd'] === 'CameraSignal') {
+                if (@IPS_GetObjectIDByIdent('CamerasWithoutSignal', $this->InstanceID) !== false
+                    && array_filter($payload, static fn ($name): bool => !is_string($name) || $name === '') === []) {
+                    $this->SetValue('CamerasWithoutSignal', $payload === [] ? $this->Translate('None') : implode(', ', $payload));
+                }
+                return;
+            }
+
+            if ($message['cmd'] !== 'Status' || $payload === []) {
+                return;
+            }
+
+            $status = $payload;
             if (is_numeric($status['profile'] ?? null)) {
                 $this->SetValue("Profile", (int) $status['profile']);
             }
@@ -116,6 +133,61 @@
             if (is_string($status['schedule'] ?? null)) {
                 $this->SetValue("Schedule", $status['schedule']);
             }
+
+            // During a module update existing instances may receive status before ApplyChanges registers new variables.
+            if (@IPS_GetObjectIDByIdent('LastSuccessfulConnection', $this->InstanceID) === false) {
+                return;
+            }
+
+            $warnings = $status['warnings'] ?? null;
+            if (is_int($warnings) || is_string($warnings)) {
+                $count = filter_var($warnings, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                if ($count !== false) {
+                    $this->SetValue('Warnings', $count);
+                }
+            }
+
+            if (is_array($status['disks'] ?? null)) {
+                $storage = $this->FormatStorageStatus($status['disks']);
+                if ($storage !== null) {
+                    $this->SetValue('StorageStatus', $storage);
+                }
+            }
+            $this->SetValue('LastSuccessfulConnection', time());
+        }
+
+        private function FormatStorageStatus(array $disks): ?string
+        {
+            if ($disks === []) {
+                return $this->Translate('No storage reported');
+            }
+
+            $lines = [];
+            foreach ($disks as $disk) {
+                $name = $disk['disk'] ?? null;
+                if (!is_string($name) || trim($name) === '') {
+                    continue;
+                }
+
+                $values = [$disk['free'] ?? null, $disk['total'] ?? null, $disk['used'] ?? null, $disk['allocated'] ?? null];
+                if (array_filter($values, static fn ($value): bool => !is_numeric($value) || !is_finite((float) $value) || $value < 0) !== []) {
+                    continue;
+                }
+
+                // Blue Iris 6 reports these sizes in MiB. The allocation includes space already used by Blue Iris.
+                [$free, $total, $used, $allocated] = array_map(static fn ($size): float => $size / 1024, $values);
+                $line = sprintf(
+                    $this->Translate('%s: %.1F GiB free of %.1F GiB, %.1F GiB used by Blue Iris, %.1F GiB allocated'),
+                    rtrim(trim($name), ':\\/'), $free, $total, $used, $allocated
+                );
+                $overallocation = $allocated - $used - $free;
+                if ($overallocation > 0) {
+                    $line .= sprintf($this->Translate(' | overallocated by %.1F GiB'), $overallocation);
+                }
+                $lines[] = $line;
+            }
+
+            return $lines === [] ? null : implode("\n", $lines);
         }
 
         public function AlertList(?int $startdate = null, ?bool $reset = null){

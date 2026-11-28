@@ -56,9 +56,12 @@ if ($command === 'login') {
     switch ($command) {
         case 'camlist':
             $response = $success + ['data' => [
-                ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true],
-                ['optionValue' => 'Front.10', 'optionDisplay' => 'Eingang Nord', 'isRecording' => false],
-                ['optionValue' => 'Other', 'optionDisplay' => 'Garage']
+                ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true],
+                ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true],
+                ['optionValue' => 'Front.10', 'optionDisplay' => 'Eingang Nord', 'isRecording' => false, 'isNoSignal' => false],
+                ['optionValue' => 'Other', 'optionDisplay' => 'Garage', 'isEnabled' => false, 'isNoSignal' => true],
+                ['optionValue' => 'index', 'optionDisplay' => '+All cameras', 'isNoSignal' => true],
+                ['optionValue' => 'Overview', 'optionDisplay' => 'Overview', 'group' => ['Front.1'], 'isNoSignal' => true]
             ]];
             break;
         case 'status':
@@ -67,7 +70,13 @@ if ($command === 'login') {
                 'cpu'      => 36,
                 'ram'      => 64 * 1024 * 1024,
                 'uptime'   => '00:17:32',
-                'schedule' => 'Test'
+                'schedule' => 'Test',
+                'warnings' => '3',
+                'disks'    => [
+                    ['disk' => 'Test A', 'allocated' => 3072, 'used' => 512, 'free' => 1536, 'total' => 4096],
+                    ['disk' => 'Test B', 'allocated' => 1024, 'used' => 0, 'free' => 4096, 'total' => 4096],
+                    ['disk' => 'Invalid', 'allocated' => 512, 'used' => 0, 'free' => 'unknown', 'total' => 1024]
+                ]
             ]];
             break;
         case 'cliplist':
