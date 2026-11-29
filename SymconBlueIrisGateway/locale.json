@@ -3,6 +3,8 @@
     "de": {
 	  	"IP-Address": "IP-Adresse",
         "Protocol": "Protokoll",
+        "Alarm webhook token (optional)": "Token für Alarm-WebHook (optional)",
+        "Blue Iris alarm webhook": "Blue-Iris-Alarm-WebHook",
         "HTTPS certificate (PEM, optional)": "HTTPS-Zertifikat (PEM, optional)",
         "HTTPS uses the Symcon trust store": "HTTPS verwendet den Zertifikatsspeicher von Symcon",
         "PEM certificate stored for HTTPS": "PEM-Zertifikat für HTTPS hinterlegt",

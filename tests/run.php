@@ -210,6 +210,50 @@ try {
     check(false, str_contains($alertHTML, 'fixture-session') || str_contains($alertHTML, 'fixture-password'), 'The overview contains no session or credentials');
     check(false, @IPS_GetObjectIDByIdent('RecentAlerts', $otherCamera), 'A camera on another gateway stays excluded');
 
+    check(false, @IPS_GetObjectIDByIdent('AlertEvent', $camera), 'Alarm events are opt-in per camera');
+    $receiveAlarm = new ReflectionMethod(BlueIrisGateway::class, 'ReceiveAlarmWebhook');
+    $alarmBody = '@7001|2026-09-16T18:10:12.345+02:00|Front.1|MOTION_A|person:92%';
+    $alarmToken = str_repeat('fixture-', 5);
+    check(404, $receiveAlarm->invoke($gatewayInterface, 'POST', $alarmToken, static fn () => $alarmBody), 'Alarm webhook is disabled by default');
+    IPS_SetProperty($gateway, 'AlarmWebhookToken', $alarmToken);
+    IPS_ApplyChanges($gateway);
+    $postAlarm = static fn (string $body): int => $receiveAlarm->invoke($gatewayInterface, 'POST', $alarmToken, static fn () => $body);
+    check(404, $postAlarm($alarmBody), 'An authenticated alarm only reaches opted-in cameras');
+    IPS_SetProperty($camera, 'EnableAlarmEvents', true);
+    IPS_ApplyChanges($camera);
+    IPS_SetProperty($otherCamera, 'EnableAlarmEvents', true);
+    IPS_ApplyChanges($otherCamera);
+    $alarmEventID = IPS_GetObjectIDByIdent('AlertEvent', $camera);
+    check(0, IPS_GetVariable($alarmEventID)['VariableAction'], 'The alarm event is a read-only event source');
+    $unreadableBody = static fn () => throw new RuntimeException('Rejected requests must not read the body');
+    check(403, $receiveAlarm->invoke($gatewayInterface, 'POST', 'wrong-token', $unreadableBody), 'The token is required before reading the payload');
+    check(405, $receiveAlarm->invoke($gatewayInterface, 'GET', $alarmToken, $unreadableBody), 'Only POST can publish an event');
+    check(413, $postAlarm(str_repeat('x', 4097)), 'Oversized payloads are rejected');
+    check(422, $postAlarm('@7001|2026-02-30T18:10:12Z|Front.1|MOTION_A|person:92%'), 'An invalid timestamp cannot trigger an automation');
+    check(404, $postAlarm(str_replace('Front.1', 'Front.10', $alarmBody)), 'A different camera name is not treated as a prefix match');
+    check('', GetValue($alarmEventID), 'Bad requests leave the event source untouched');
+    check(204, $postAlarm($alarmBody), 'An authenticated alarm reaches its configured camera');
+    $expectedTime = (new DateTimeImmutable('2026-09-16T16:10:12Z'))->getTimestamp();
+    check([
+        'id' => '@7001', 'timestamp' => $expectedTime, 'time' => '2026-09-16T16:10:12.345000Z',
+        'camera' => 'Front.1', 'trigger' => 'MOTION_A', 'aiResult' => 'person:92%'
+    ], json_decode(GetValue($alarmEventID), true), 'Automation value includes all fields from the same alarm');
+    check($expectedTime, value($camera, 'AlertEventTime'), 'Symcon stores the Unix timestamp');
+    check('Front.1', value($camera, 'AlertEventCamera'), 'The event records the Blue Iris short name');
+    check('MOTION_A', value($camera, 'AlertEventTrigger'), 'The event stores the reported trigger source');
+    check('person:92%', value($camera, 'AlertEventAIResult'), 'The event stores the AI memo');
+    check('', value($otherCamera, 'AlertEvent'), 'A camera with the same short name on another gateway stays untouched');
+    check(204, $postAlarm('@7002|2026-09-16T16:10:12.345Z|Front.1|EXTERNAL|'), 'A distinct alarm in the same millisecond is accepted without an AI result');
+    check('', value($camera, 'AlertEventAIResult'), 'An absent AI result clears the previous memo');
+    $secondEvent = GetValue($alarmEventID);
+    IPS_ApplyChanges($camera);
+    check(204, $postAlarm($alarmBody), 'A retried alarm is acknowledged after applying settings again');
+    check($secondEvent, GetValue($alarmEventID), 'An out-of-order duplicate cannot replace a newer event');
+    IPS_SetProperty($camera, 'EnableAlarmEvents', false);
+    IPS_ApplyChanges($camera);
+    check(404, $postAlarm(str_replace('@7001', '@7003', $alarmBody)), 'Disabling alarm events prevents further updates');
+    check($secondEvent, GetValue($alarmEventID), 'Disabling alarm events preserves the last event and its variable ID');
+
     check(false, @IPS_GetObjectIDByIdent('Pause15Minutes', $camera), 'Additional camera controls are opt-in');
     IPS_SetProperty($camera, 'EnableCameraControl', true);
     IPS_ApplyChanges($camera);

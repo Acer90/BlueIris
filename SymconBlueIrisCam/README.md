@@ -61,6 +61,23 @@ Unter **Zusätzliche Kamerasteuerung aktivieren** kannst du die folgenden Aktion
 **Letzte Alarme anzeigen** ergänzt unter der Einzelkamera die lesbare HTML-Variable **Letzte Alarme**. Sie zeigt bis zu drei Alarme aus den letzten sieben Tagen mit Uhrzeit, Blue-Iris-KI-Ergebnis, Vorschaubild und Link zur Aufnahme in UI3. Der Clip-Link startet an der Alarmposition, wenn Blue Iris einen Offset liefert. UI3 verwendet die normale Browser-Anmeldung.
 
 Die Funktion ist pro Kamera optional. Das Gateway aktualisiert die Alarme höchstens einmal pro Minute. Wenn die gemeinsame Liste von Blue Iris ihr Limit erreicht, fragt das Gateway fehlende Alarme für einzelne Kameras gezielt ab. Bei einer fehlgeschlagenen Listenabfrage bleibt die letzte Übersicht erhalten. Ein Vorschaubild erscheint, wenn Blue Iris für den Alarm ein JPEG bereitstellt.
+
+### Alarmereignisse für Automationen
+
+**Alarmereignisse für Automationen aktivieren** ergänzt die Variablen **Alarmzeitpunkt**, **Alarmkamera**, **Alarmauslöser**, **Alarm-KI-Ergebnis** und **Alarmereignis**. Die Ereignisse kommen aus der Alarmaktion von Blue Iris. Der Empfang wird einmal am Gateway eingerichtet. [Einrichtung am Gateway](../SymconBlueIrisGateway/README.md#alarmereignisse-empfangen)
+
+Wähle für eine Symcon-Automation **Bei Änderung** der Variablen **Alarmereignis** (`AlertEvent`). In einem ausgelösten PHP-Ereignis enthält `$_IPS['VALUE']` die JSON-Daten genau dieses Alarms. Die einzelnen Statusvariablen zeigen den zuletzt empfangenen Alarm der Kamera.
+
+| JSON-Feld | Bedeutung |
+|---|---|
+| `id` | Alarm-ID aus der Datenbank von Blue Iris |
+| `timestamp` | Alarmzeitpunkt als Unix-Zeit in Sekunden |
+| `time` | Alarmzeitpunkt in UTC als ISO-8601-Text mit Nachkommastellen |
+| `camera` | Blue-Iris-Kurzname der Kamera |
+| `trigger` | Triggerquelle aus `&TYPE`, etwa `MOTION_A` |
+| `aiResult` | KI-Ergebnis aus `&MEMO`, etwa `person:92%` |
+
+Fehlende Angaben zu Triggerquelle oder KI-Ergebnis werden als leerer Text weitergegeben. Bei erneuter Zustellung eines der letzten 128 Alarme derselben Kamerainstanz bleibt der Ereigniswert unverändert.
     
 1. Das Kürzel der Shortname wird in BlueIris definiert, dieser Dient auch diesen Modul zur verknüpfung mit der richtigen Kamera
 

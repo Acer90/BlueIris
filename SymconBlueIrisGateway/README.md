@@ -48,6 +48,23 @@ Unter **PEM-Zertifikat manuell bearbeiten** kannst du den Text mit `BEGIN CERTIF
     
 1. Das Kürzel der Shortname wird in BlueIris definiert, dieser Dient auch diesen Modul zur verknüpfung mit der richtigen Kamera
 
+### Alarmereignisse empfangen
+
+1. Hinterlege im Gateway unter **Token für Alarm-WebHook** ein eigenes zufälliges Token mit 32 bis 128 Zeichen aus `A–Z`, `a–z`, `0–9`, `_` und `-`. Ein geeignetes Token erzeugst du beispielsweise mit `bin2hex(random_bytes(32))`. Nach **Übernehmen** erscheint unter dem Gateway das Skript **Blue-Iris-Alarm-WebHook**.
+2. Verknüpfe in der Symcon-Kerninstanz **WebHook Control** einen eindeutigen Pfad wie `/hook/blueiris-alert-<Gateway-ID>` mit diesem Skript. Verwende für den Aufruf eine interne HTTPS-Adresse von Symcon.
+3. Aktiviere **Alarmereignisse für Automationen** in den gewünschten Symcon-Kamerainstanzen dieses Gateways.
+4. Ergänze in Blue Iris bei **On Alert** die Aktion **Web request or MQTT** und wähle `https://`. Trage die Symcon-Adresse mit dem zugeordneten Pfad ohne `https://` in das Adressfeld ein. Verwende die folgenden Einträge in **Add HTTP headers** und **Post/payload**.
+
+```text
+X-BlueIris-Event-Token: <dein Token>
+```
+
+```text
+&ALERT_DB|&ALERT_TIME|&CAM|&TYPE|&MEMO
+```
+
+Blue Iris muss für den Alarm einen Datenbankeintrag und dessen Zeitstempel liefern. Symcon akzeptiert den WebHook per POST mit passendem Token. Ein leerer Token im Gateway deaktiviert den Empfang. [Blue-Iris-Webanfragen und Makros](https://blueirissoftware.com/BlueIris.PDF#page=185) · [WebHook Control](https://www.symcon.de/de/llms/modules/webhook-control.md)
+
 ## 6. PHP-Befehlsreferenz
 
 <!-- language: php -->

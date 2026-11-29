@@ -5,6 +5,7 @@
         { "type": "CheckBox", "name": "PTZ", "caption": "Use PTZ"},
         { "type": "CheckBox", "name": "showFPS", "caption": "Show FPS"},
         { "type": "CheckBox", "name": "ShowRecentAlerts", "caption": "Show recent alerts" },
+        { "type": "CheckBox", "name": "EnableAlarmEvents", "caption": "Enable alarm events for automations" },
         { "type": "CheckBox", "name": "EnableCameraControl", "caption": "Enable additional camera controls" },
         { "type": "CheckBox", "name": "Debug", "caption": "Debug"}
     ],

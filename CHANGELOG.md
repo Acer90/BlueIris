@@ -11,6 +11,7 @@
 - Die Systeminstanz übernimmt Blue-Iris-Profilnamen und bietet optional bestätigte Aktionen für temporären Profilwechsel, Halten und Fortsetzen des Zeitplans.
 - Einzelkameras können in Symcon für 15 Minuten pausiert werden. Die optionale Kamerasteuerung kann außerdem manuelle Aufnahmen starten und stoppen und zeigt ihren bestätigten Zustand an.
 - **Standbild abrufen** speichert für jede Einzelkamera ein aktuelles JPEG als eigenes Symcon-Bildmedium. Weitere Abrufe behalten die Medien-ID bei.
+- Einzelkameras können neue Blue-Iris-Alarme per authentifiziertem WebHook als Symcon-Ereignisquelle mit Zeitpunkt, Kamera, Auslöser und KI-Ergebnis an Automationen weitergeben.
 
 ## Fixes
 

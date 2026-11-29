@@ -5,10 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../libs/DataMessage.php';
 require_once __DIR__ . '/../libs/TlsTrust.php';
 require_once __DIR__ . '/../libs/RecentAlerts.php';
+require_once __DIR__ . '/../libs/AlarmEvent.php';
 
 use BlueIris\DataMessage;
 use BlueIris\TlsTrust;
 use BlueIris\RecentAlerts;
+use BlueIris\AlarmEvent;
 
 class BlueIrisGateway extends IPSModule
 {
@@ -27,6 +29,7 @@ class BlueIrisGateway extends IPSModule
         $this->RegisterPropertyInteger('Interval', 10);
         $this->RegisterPropertyString('Username', 'admin');
         $this->RegisterPropertyString('Password', '');
+        $this->RegisterPropertyString('AlarmWebhookToken', '');
         $this->RegisterPropertyBoolean('Debug', false);
 
         $this->RegisterTimer('SyncData', 0, 'BlueIrisGateway_SyncData($_IPS[\'TARGET\']);');
@@ -36,6 +39,15 @@ class BlueIrisGateway extends IPSModule
     {
         parent::ApplyChanges();
         $this->SetBuffer('BlueIrisSession', '');
+        if ($this->GetAlarmWebhookToken() !== '') {
+            $script = <<<'PHP'
+                <?php
+                if (($_IPS['SENDER'] ?? '') === 'WebHook') {
+                    BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
+                }
+                PHP;
+            $this->RegisterScript('AlarmWebhook', $this->Translate('Blue Iris alarm webhook'), $script, 0);
+        }
         if ($this->GetBaseURL() === null) {
             $this->SetTimerInterval('SyncData', 0);
             return;
@@ -65,6 +77,60 @@ class BlueIrisGateway extends IPSModule
             }
         }
         return json_encode($form, JSON_THROW_ON_ERROR);
+    }
+
+    public function ProcessAlarmWebhook(): void
+    {
+        header('Cache-Control: no-store');
+        $status = $this->ReceiveAlarmWebhook(
+            $_SERVER['REQUEST_METHOD'] ?? '',
+            $_SERVER['HTTP_X_BLUEIRIS_EVENT_TOKEN'] ?? '',
+            static fn () => file_get_contents('php://input', false, null, 0, AlarmEvent::MAX_BODY_BYTES + 1)
+        );
+        if ($status === 405) {
+            header('Allow: POST');
+        }
+        http_response_code($status);
+    }
+
+    private function GetAlarmWebhookToken(): string
+    {
+        $token = $this->ReadPropertyString('AlarmWebhookToken');
+        return preg_match('/^[A-Za-z0-9_-]{32,128}$/D', $token) === 1 ? $token : '';
+    }
+
+    private function ReceiveAlarmWebhook(string $method, string $token, callable $readBody): int
+    {
+        $configuredToken = $this->GetAlarmWebhookToken();
+        if ($configuredToken === '') {
+            return 404;
+        }
+        if ($method !== 'POST') {
+            return 405;
+        }
+        if (!hash_equals($configuredToken, $token)) {
+            return 403;
+        }
+
+        $body = $readBody();
+        if (!is_string($body)) {
+            return 400;
+        }
+        if (strlen($body) > AlarmEvent::MAX_BODY_BYTES) {
+            return 413;
+        }
+        $event = AlarmEvent::fromWebhook($body);
+        if ($event === null) {
+            return 422;
+        }
+
+        $responses = $this->SendDataToChildren(DataMessage::encode(DataMessage::CAMERA_UPDATE, [
+            'cmd' => 'AlarmEvent', 'sname' => $event['camera'], 'payload' => $event
+        ]));
+        if (is_array($responses) && in_array('alarm-retry', $responses, true)) {
+            return 503;
+        }
+        return is_array($responses) && in_array('alarm-accepted', $responses, true) ? 204 : 404;
     }
 
     /** Imports the base64 payload from SelectFile and returns the popup's error message. */

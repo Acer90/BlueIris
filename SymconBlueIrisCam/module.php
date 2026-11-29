@@ -25,7 +25,9 @@ use BlueIris\SnapshotMedia;
             $this->RegisterPropertyBoolean("showFPS", false);
             $this->RegisterPropertyBoolean('ShowRecentAlerts', false);
             $this->RegisterPropertyBoolean('EnableCameraControl', false);
+            $this->RegisterPropertyBoolean('EnableAlarmEvents', false);
             $this->RegisterPropertyBoolean("Debug", false);
+            $this->RegisterAttributeString('RecentAlarmEvents', '[]');
         }
         public function ApplyChanges()
         {
@@ -106,6 +108,7 @@ use BlueIris\SnapshotMedia;
 
             $this->ConfigureCameraControls();
             $this->ConfigureSnapshotAction();
+            $this->ConfigureAlarmVariables();
         }
 
         public function RequestAction($Ident, $Value) {
@@ -191,11 +194,77 @@ use BlueIris\SnapshotMedia;
 
             if ($message['cmd'] === 'CamList' && ($message['sname'] ?? null) === $shortName) {
                 $this->UpdateConfig($message['payload']);
+            } elseif ($message['cmd'] === 'AlarmEvent' && ($message['sname'] ?? null) === $shortName && $this->AlarmEventsEnabled()) {
+                return $this->PublishAlarmEvent($message['payload'], $shortName);
             } elseif ($message['cmd'] === 'RecentAlerts' && is_string($message['sname'] ?? null)
                 && strcasecmp($message['sname'], $shortName) === 0
                 && $this->ReadPropertyBoolean('ShowRecentAlerts')
                 && @IPS_GetObjectIDByIdent('RecentAlerts', $this->InstanceID) !== false) {
                 $this->ShowRecentAlerts($message['payload']);
+            }
+        }
+
+        private function AlarmEventsEnabled(): bool
+        {
+            return $this->ReadPropertyBoolean('EnableAlarmEvents') && $this->HasCameraShortName($this->ReadPropertyString('ShortName'));
+        }
+
+        private function ConfigureAlarmVariables(): void
+        {
+            $enabled = $this->AlarmEventsEnabled();
+            if ($enabled) {
+                $this->RegisterVariableInteger('AlertEventTime', $this->Translate('Alarm time'), '~UnixTimestamp', 101);
+                $this->RegisterVariableString('AlertEventCamera', $this->Translate('Alarm camera'), '', 102);
+                $this->RegisterVariableString('AlertEventTrigger', $this->Translate('Alarm trigger'), '', 103);
+                $this->RegisterVariableString('AlertEventAIResult', $this->Translate('Alarm AI result'), '', 104);
+                $this->RegisterVariableString('AlertEvent', $this->Translate('Alarm event'), '', 105);
+            }
+            foreach (['AlertEventTime', 'AlertEventCamera', 'AlertEventTrigger', 'AlertEventAIResult', 'AlertEvent'] as $ident) {
+                $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+                if ($id !== false) {
+                    IPS_SetHidden($id, !$enabled);
+                }
+            }
+        }
+
+        private function PublishAlarmEvent(array $event, string $shortName): string
+        {
+            if (($event['camera'] ?? null) !== $shortName || !is_int($event['timestamp'] ?? null)
+                || !is_string($event['id'] ?? null) || !is_string($event['time'] ?? null)
+                || !is_string($event['trigger'] ?? null) || !is_string($event['aiResult'] ?? null)) {
+                return '';
+            }
+            $lock = 'BlueIris.AlarmEvent.' . $this->InstanceID;
+            if (!IPS_SemaphoreEnter($lock, 1000)) {
+                return 'alarm-retry';
+            }
+
+            try {
+                $key = hash('sha256', $shortName . "\0" . $event['id'] . "\0" . $event['time']);
+                $recent = json_decode($this->ReadAttributeString('RecentAlarmEvents'), true);
+                $recent = is_array($recent) ? $recent : [];
+                if (in_array($key, $recent, true)) {
+                    return 'alarm-accepted';
+                }
+
+                $values = [
+                    'AlertEventTime' => $event['timestamp'],
+                    'AlertEventCamera' => $shortName,
+                    'AlertEventTrigger' => $event['trigger'],
+                    'AlertEventAIResult' => $event['aiResult'],
+                    // Automations receive a complete payload even when another alarm arrives immediately afterwards.
+                    'AlertEvent' => json_encode($event, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+                ];
+                foreach ($values as $ident => $value) {
+                    if ($this->SetValue($ident, $value) === false) {
+                        return 'alarm-retry';
+                    }
+                }
+                $recent[] = $key;
+                $this->WriteAttributeString('RecentAlarmEvents', json_encode(array_slice($recent, -128), JSON_THROW_ON_ERROR));
+                return 'alarm-accepted';
+            } finally {
+                IPS_SemaphoreLeave($lock);
             }
         }
 
@@ -245,7 +314,7 @@ use BlueIris\SnapshotMedia;
 
         private function ConfigureSnapshotAction(): void
         {
-            $available = $this->CanRequestSnapshot($this->ReadPropertyString('ShortName'));
+            $available = $this->HasCameraShortName($this->ReadPropertyString('ShortName'));
             if ($available) {
                 $profile = 'BlueIris.RefreshSnapshot';
                 if (!IPS_VariableProfileExists($profile)) {
@@ -264,7 +333,7 @@ use BlueIris\SnapshotMedia;
             }
         }
 
-        private function CanRequestSnapshot(string $shortName): bool
+        private function HasCameraShortName(string $shortName): bool
         {
             return !in_array($shortName, ['', '.', '..'], true) && strcasecmp($shortName, 'index') !== 0
                 && !str_starts_with($shortName, '@');
@@ -429,7 +498,7 @@ use BlueIris\SnapshotMedia;
         {
             $shortName = $this->ReadPropertyString('ShortName');
             $lock = 'BlueIris.Snapshot.' . $this->InstanceID;
-            if (!$this->CanRequestSnapshot($shortName) || !IPS_SemaphoreEnter($lock, 1000)) {
+            if (!$this->HasCameraShortName($shortName) || !IPS_SemaphoreEnter($lock, 1000)) {
                 return false;
             }
 

@@ -16,6 +16,7 @@
         { "type": "IntervalBox", "name": "Interval", "caption": "Sec." },
         { "type": "ValidationTextBox", "name": "Username", "caption": "Username" },
         { "type": "PasswordTextBox", "name": "Password", "caption": "Password"},
+        { "type": "PasswordTextBox", "name": "AlarmWebhookToken", "caption": "Alarm webhook token (optional)" },
         { "type": "CheckBox", "name": "Debug", "caption": "Debug" },
         { "type": "Label", "name": "TlsCertificateStatus", "caption": "HTTPS uses the Symcon trust store" },
         {
