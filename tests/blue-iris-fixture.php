@@ -29,6 +29,12 @@ if (PHP_SAPI === 'cli') {
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && $_SERVER['REQUEST_URI'] === '/alerts/%4090001.bvr' && ($_COOKIE['PHPSESSID'] ?? '') === 'fixture-session') {
+    header('Content-Type: image/jpeg');
+    echo hex2bin('ffd8ffc0000b080001000101011100ffd9');
+    return;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $_SERVER['REQUEST_URI'] !== '/json') {
     http_response_code(404);
     return;
@@ -79,8 +85,33 @@ if ($command === 'login') {
                 ]
             ]];
             break;
-        case 'cliplist':
         case 'alertlist':
+            if (isset($request['enddate'])) {
+                $now = time();
+                $latest = ['camera' => 'Front.1', 'date' => $now - 10, 'path' => '@90001.bvr', 'clip' => '@70001.bvr', 'offset' => 2500, 'memo' => 'person:92% <tag>'];
+                $other = ['camera' => 'Front.10', 'date' => $now - 5, 'path' => '@90100.bvr', 'memo' => 'other camera'];
+                if (($request['camera'] ?? '') === 'Front.10') {
+                    $response = $success + ['data' => [$other]];
+                    break;
+                }
+                $response = $success + ['data' => [
+                    ['camera' => 'Front.1', 'date' => $now - 120, 'path' => '@90004.bvr', 'memo' => 'old alarm'],
+                    $latest,
+                    $other,
+                    ['camera' => 'Front.1', 'date' => $now - 40, 'clip' => '@70003.bvr', 'offset' => 500, 'memo' => ''],
+                    $latest,
+                    ['camera' => 'Front.1', 'date' => $now - 25, 'path' => '@90002.bvr', 'clip' => '//example.invalid', 'memo' => 'vehicle']
+                ]];
+                if (($request['camera'] ?? '') === 'index') {
+                    unset($response['data'][2]);
+                    $response['data'] = array_pad(array_values($response['data']), 2048, $latest);
+                }
+                break;
+            }
+            // The existing AlertList method returns the original payload.
+            $response = $success + ['data' => [$command]];
+            break;
+        case 'cliplist':
         case 'log':
             $response = $success + ['data' => [$command]];
             break;

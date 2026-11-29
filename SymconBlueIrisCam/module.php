@@ -21,6 +21,7 @@ use BlueIris\StreamMedia;
             $this->RegisterPropertyString("ShortName", "");
             $this->RegisterPropertyBoolean("PTZ", false);
             $this->RegisterPropertyBoolean("showFPS", false);
+            $this->RegisterPropertyBoolean('ShowRecentAlerts', false);
             $this->RegisterPropertyBoolean("Debug", false);
         }
         public function ApplyChanges()
@@ -92,6 +93,13 @@ use BlueIris\StreamMedia;
                 $this->RegisterVariableInteger("FPS",  $this->Translate("FPS"), "", 99);
             }
 
+            $shortName = $this->ReadPropertyString('ShortName');
+            if ($this->ReadPropertyBoolean('ShowRecentAlerts') && $shortName !== ''
+                && strtolower($shortName) !== 'index' && !str_starts_with($shortName, '@')) {
+                $this->RegisterVariableString('RecentAlerts', $this->Translate('Recent alerts'), '~HTMLBox', 100);
+            } elseif (@IPS_GetObjectIDByIdent('RecentAlerts', $this->InstanceID) !== false) {
+                $this->SetValue('RecentAlerts', '');
+            }
         }
 
         public function RequestAction($Ident, $Value) {
@@ -150,14 +158,51 @@ use BlueIris\StreamMedia;
             $shortName = $this->ReadPropertyString("ShortName");
             if (
                 $shortName === ""
-                || ($message['cmd'] ?? null) !== 'CamList'
-                || ($message['sname'] ?? null) !== $shortName
                 || !is_array($message['payload'] ?? null)
             ) {
                 return;
             }
 
-            $this->UpdateConfig($message['payload']);
+            if ($message['cmd'] === 'CamList' && ($message['sname'] ?? null) === $shortName) {
+                $this->UpdateConfig($message['payload']);
+            } elseif ($message['cmd'] === 'RecentAlerts' && is_string($message['sname'] ?? null)
+                && strcasecmp($message['sname'], $shortName) === 0
+                && $this->ReadPropertyBoolean('ShowRecentAlerts')
+                && @IPS_GetObjectIDByIdent('RecentAlerts', $this->InstanceID) !== false) {
+                $this->ShowRecentAlerts($message['payload']);
+            }
+        }
+
+        private function ShowRecentAlerts(array $alerts): void
+        {
+            $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $html = '';
+            foreach (array_slice($alerts, 0, 3) as $alert) {
+                if (!is_int($alert['date'] ?? null) || !is_string($alert['preview'] ?? null)
+                    || !is_string($alert['memo'] ?? null) || !is_string($alert['link'] ?? null)) {
+                    continue;
+                }
+                $when = date('Y-m-d H:i:s', $alert['date']);
+                $html .= '<article style="padding:0.6em 0"><strong>' . $when . '</strong><br>';
+                if ($alert['preview'] !== '') {
+                    $html .= '<img style="display:block;max-width:100%;height:auto" width="240" alt="'
+                        . $escape($this->Translate('Alert preview')) . '" src="data:image/jpeg;base64,' . $escape($alert['preview']) . '">';
+                } else {
+                    $html .= $escape($this->Translate('Preview unavailable')) . '<br>';
+                }
+                $html .= $escape($alert['memo'] !== ''
+                    ? sprintf($this->Translate('AI result: %s'), $alert['memo'])
+                    : $this->Translate('No AI result')) . '<br>';
+                if (preg_match('~^https?://[^/?#@]+/ui3\.htm\?rec=[0-9]+(?:-[0-9]+)?$~D', $alert['link']) === 1) {
+                    $html .= '<a href="' . $escape($alert['link']) . '" target="_blank" rel="noopener noreferrer">'
+                        . $escape($this->Translate('Open clip in Blue Iris')) . '</a>';
+                }
+                $html .= '</article>';
+            }
+            $html = $html !== '' ? $html : '<p>' . $escape($this->Translate('No recent alerts')) . '</p>';
+            if ($this->GetValue('RecentAlerts') !== $html) {
+                $this->SetValue('RecentAlerts', $html);
+            }
         }
 
         private function IsIndexCamera(): bool

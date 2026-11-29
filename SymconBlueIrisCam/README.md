@@ -50,6 +50,10 @@ Wenn bisher nur `Stream` vorhanden war, übernimmt dieses Objekt bei der Aktuali
 Das Modul prüft die HTTPS-MJPEG-Adresse mit dem optionalen Gateway-PEM, bevor es die Medien speichert. Die Kachel-Wiedergabe übernimmt Symcon über RTSPS am konfigurierten HTTPS-Port. Ein HTTP-Gateway kann weiterhin bestehende MJPEG-Adressen aktualisieren.
 
 ## 5. Einrichten im Modul
+
+**Letzte Alarme anzeigen** ergänzt unter der Einzelkamera die lesbare HTML-Variable **Letzte Alarme**. Sie zeigt bis zu drei Alarme aus den letzten sieben Tagen mit Uhrzeit, Blue-Iris-KI-Ergebnis, Vorschaubild und Link zur Aufnahme in UI3. Der Clip-Link startet an der Alarmposition, wenn Blue Iris einen Offset liefert. UI3 verwendet die normale Browser-Anmeldung.
+
+Die Funktion ist pro Kamera optional. Das Gateway aktualisiert die Alarme höchstens einmal pro Minute. Wenn die gemeinsame Liste von Blue Iris ihr Limit erreicht, fragt das Gateway fehlende Alarme für einzelne Kameras gezielt ab. Bei einer fehlgeschlagenen Listenabfrage bleibt die letzte Übersicht erhalten. Ein Vorschaubild erscheint, wenn Blue Iris für den Alarm ein JPEG bereitstellt.
     
 1. Das Kürzel der Shortname wird in BlueIris definiert, dieser Dient auch diesen Modul zur verknüpfung mit der richtigen Kamera
 

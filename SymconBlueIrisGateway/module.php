@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/DataMessage.php';
 require_once __DIR__ . '/../libs/TlsTrust.php';
+require_once __DIR__ . '/../libs/RecentAlerts.php';
 
 use BlueIris\DataMessage;
 use BlueIris\TlsTrust;
+use BlueIris\RecentAlerts;
 
 class BlueIrisGateway extends IPSModule
 {
@@ -299,6 +301,141 @@ class BlueIrisGateway extends IPSModule
                 'payload' => $status['body']['data']
             ]));
         }
+        if ($cameras !== null) {
+            $this->SyncRecentAlerts($cameras, $session);
+        }
+    }
+
+    private function SyncRecentAlerts(array $cameras, string $session): void
+    {
+        $now = time();
+        if ($now - (int) $this->GetBuffer('RecentAlertsPoll') < 60) {
+            return;
+        }
+
+        $known = [];
+        foreach ($cameras as $camera) {
+            $shortName = $camera['optionValue'] ?? null;
+            if (is_string($shortName) && $shortName !== '' && strtolower($shortName) !== 'index'
+                && !str_starts_with($shortName, '@') && !is_array($camera['group'] ?? null)) {
+                $known[strtolower($shortName)] = $shortName;
+            }
+        }
+        $viewers = [];
+        foreach (IPS_GetInstanceListByModuleID('{5308D185-A3D2-42D0-B6CE-E9D3080CE184}') as $cameraID) {
+            if (IPS_GetInstance($cameraID)['ConnectionID'] !== $this->InstanceID) {
+                continue;
+            }
+            $config = json_decode(IPS_GetConfiguration($cameraID), true);
+            if (($config['ShowRecentAlerts'] ?? false) !== true || !is_string($config['ShortName'] ?? null)) {
+                continue;
+            }
+            $key = strtolower($config['ShortName']);
+            $variable = @IPS_GetObjectIDByIdent('RecentAlerts', $cameraID);
+            if (isset($known[$key]) && $variable !== false) {
+                $viewers[$key][] = $variable;
+            }
+        }
+
+        $base = $this->GetBaseURL();
+        if ($viewers === [] || $base === null || !IPS_SemaphoreEnter('BlueIris.RecentAlerts.' . $this->InstanceID, 0)) {
+            return;
+        }
+
+        try {
+            if ($now - (int) $this->GetBuffer('RecentAlertsPoll') < 60) {
+                return;
+            }
+            $this->SetBuffer('RecentAlertsPoll', (string) $now);
+            $start = $now - RecentAlerts::LOOKBACK;
+            $camera = count($viewers) === 1 ? $known[array_key_first($viewers)] : 'index';
+            $list = $this->ReadRecentAlertList($camera, $start, $now, $session);
+            if ($list === null) {
+                return;
+            }
+
+            $deadline = microtime(true) + 6;
+            $snapshots = [];
+            $previous = json_decode($this->GetBuffer('RecentAlertSnapshots'), true) ?? [];
+            $selected = RecentAlerts::select($list, array_keys($viewers), $start, $now);
+            foreach ($selected as $key => $alerts) {
+                if ($camera === 'index' && count($list) >= 2048 && count($alerts) < RecentAlerts::MAX_PER_CAMERA) {
+                    // A busy camera can fill the server's combined list before quieter cameras appear.
+                    $ownAlerts = microtime(true) < $deadline ? $this->ReadRecentAlertList($known[$key], $start, $now, $session) : null;
+                    if ($ownAlerts === null) {
+                        continue;
+                    }
+                    $alerts = RecentAlerts::select($ownAlerts, [$key], $start, $now)[$key];
+                }
+                $signature = hash('sha256', json_encode([$base, $viewers[$key], $alerts], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+                if (($previous[$key] ?? null) === $signature && !in_array('', array_map('GetValue', $viewers[$key]), true)) {
+                    $snapshots[$key] = $signature;
+                    continue;
+                }
+                $complete = true;
+                foreach ($alerts as &$alert) {
+                    $alert['link'] = $alert['record'] === null ? '' : $base . '/ui3.htm?rec=' . $alert['record'];
+                    $alert['preview'] = '';
+                    if ($alert['path'] !== null) {
+                        $remaining = (int) (($deadline - microtime(true)) * 1000);
+                        if ($remaining > 0) {
+                            $alert['preview'] = $this->ReadAlertPreview($base, $alert['path'], $session, min(1500, $remaining));
+                        }
+                        $complete = $complete && $alert['preview'] !== '';
+                    }
+                    unset($alert['path'], $alert['record']);
+                }
+                unset($alert);
+                $this->SendDataToChildren(DataMessage::encode(DataMessage::CAMERA_UPDATE, [
+                    'cmd' => 'RecentAlerts', 'sname' => $known[$key], 'payload' => $alerts
+                ]));
+                if ($complete) {
+                    $snapshots[$key] = $signature;
+                }
+            }
+            $this->SetBuffer('RecentAlertSnapshots', json_encode($snapshots, JSON_THROW_ON_ERROR));
+        } finally {
+            IPS_SemaphoreLeave('BlueIris.RecentAlerts.' . $this->InstanceID);
+        }
+    }
+
+    private function ReadRecentAlertList(string $camera, int $start, int $end, string $session): ?array
+    {
+        $body = $this->Request('alertlist', [
+            'camera' => $camera, 'startdate' => $start, 'enddate' => $end, 'reset' => false
+        ], $session, false)['body'] ?? null;
+        $list = $body['data'] ?? null;
+        return ($body['result'] ?? null) === 'success' && is_array($list) && array_is_list($list) ? $list : null;
+    }
+
+    private function ReadAlertPreview(string $base, string $path, string $session, int $timeout): string
+    {
+        $curl = curl_init($base . '/alerts/' . rawurlencode($path));
+        if ($curl === false) {
+            return '';
+        }
+        $image = '';
+        curl_setopt_array($curl, [
+            CURLOPT_COOKIE => 'PHPSESSID=' . $session,
+            CURLOPT_CONNECTTIMEOUT_MS => $timeout,
+            CURLOPT_TIMEOUT_MS => $timeout,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_WRITEFUNCTION => static function ($handle, string $part) use (&$image): int {
+                if (strlen($image) + strlen($part) > 65536) {
+                    return 0;
+                }
+                $image .= $part;
+                return strlen($part);
+            }
+        ]);
+        if (!TlsTrust::configure($curl, $this->GetTlsCertificate()) || curl_exec($curl) === false
+            || curl_getinfo($curl, CURLINFO_HTTP_CODE) !== 200
+            || (@getimagesizefromstring($image)[2] ?? null) !== IMAGETYPE_JPEG) {
+            return '';
+        }
+        return base64_encode($image);
     }
 
     private function ReadCameraList(string $session): ?array
@@ -375,7 +512,7 @@ class BlueIrisGateway extends IPSModule
         return $protocol . '://' . $host . ':' . $port;
     }
 
-    private function Request(string $command, array $data = [], ?string $session = null): ?array
+    private function Request(string $command, array $data = [], ?string $session = null, bool $reportFailure = true): ?array
     {
         $request = ['cmd' => $command];
         if ($session !== null) {
@@ -416,12 +553,17 @@ class BlueIrisGateway extends IPSModule
         }
         curl_setopt_array($curl, $options);
         if (!TlsTrust::configure($curl, $this->GetTlsCertificate())) {
-            $this->Fail(206, 'Das hinterlegte PEM-Zertifikat konnte nicht für die HTTPS-Verbindung aktiviert werden.');
+            if ($reportFailure) {
+                $this->Fail(206, 'Das hinterlegte PEM-Zertifikat konnte nicht für die HTTPS-Verbindung aktiviert werden.');
+            }
             return null;
         }
 
         $raw = curl_exec($curl);
         if ($raw === false) {
+            if (!$reportFailure) {
+                return null;
+            }
             $transportError = curl_errno($curl);
             if (in_array($transportError, [CURLE_SSL_CACERT, CURLE_SSL_CACERT_BADFILE, CURLE_SSL_CERTPROBLEM], true)) {
                 $this->Fail(206, 'Das HTTPS-Zertifikat von Blue Iris konnte nicht geprüft werden.');
@@ -435,13 +577,17 @@ class BlueIrisGateway extends IPSModule
 
         $httpStatus = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         if ($httpStatus < 200 || $httpStatus >= 300) {
-            $this->Fail(in_array($httpStatus, [401, 403], true) ? 205 : 203, 'Blue Iris meldet HTTP-Status ' . $httpStatus . '.');
+            if ($reportFailure) {
+                $this->Fail(in_array($httpStatus, [401, 403], true) ? 205 : 203, 'Blue Iris meldet HTTP-Status ' . $httpStatus . '.');
+            }
             return null;
         }
 
         $body = json_decode($raw, true);
         if (!is_array($body) || !in_array($body['result'] ?? null, ['success', 'fail'], true)) {
-            $this->Fail(203, 'Blue Iris hat keine gültige JSON-Antwort geliefert.');
+            if ($reportFailure) {
+                $this->Fail(203, 'Blue Iris hat keine gültige JSON-Antwort geliefert.');
+            }
             return null;
         }
 

@@ -48,6 +48,7 @@ IPS\Kernel::reset();
 IPS_CreateVariableProfile('~Switch', 0);
 IPS_CreateVariableProfile('~Intensity.100', 1);
 IPS_CreateVariableProfile('~UnixTimestamp', 1);
+IPS_CreateVariableProfile('~HTMLBox', 3);
 IPS\ModuleLoader::loadLibrary($root . '/library.json');
 
 class TimedBlueIrisGateway extends BlueIrisGateway
@@ -163,6 +164,20 @@ try {
     $storage = "Test A: 1.5 GiB free of 4.0 GiB, 0.5 GiB used by Blue Iris, 3.0 GiB allocated | overallocated by 1.0 GiB\n"
         . 'Test B: 4.0 GiB free of 4.0 GiB, 0.0 GiB used by Blue Iris, 1.0 GiB allocated';
     check($storage, value($system, 'StorageStatus'), 'Storage distinguishes free space from Blue Iris allocation');
+
+    check(false, @IPS_GetObjectIDByIdent('RecentAlerts', $camera), 'Recent alerts are opt-in');
+    IPS_SetProperty($camera, 'ShowRecentAlerts', true);
+    IPS_ApplyChanges($camera);
+    BlueIrisGateway_SyncData($gateway);
+    $alertHTML = value($camera, 'RecentAlerts');
+    check(3, substr_count($alertHTML, '<article'), 'Only the three newest distinct alarms for the camera are displayed');
+    check(true, str_contains($alertHTML, 'person:92% &lt;tag&gt;'), 'The AI memo is displayed and HTML-escaped');
+    check(true, str_contains($alertHTML, '/ui3.htm?rec=90001"'), 'The direct link opens the exact alert record');
+    check(true, str_contains($alertHTML, '/ui3.htm?rec=70003-500"'), 'A clip link falls back to the supplied offset when the alert ID is missing');
+    check(true, str_contains($alertHTML, 'data:image/jpeg;base64,'), 'The preview is shown with the alarm');
+    check(false, str_contains($alertHTML, 'other camera') || str_contains($alertHTML, 'old alarm'), 'Other cameras and older alarms are excluded');
+    check(false, str_contains($alertHTML, 'fixture-session') || str_contains($alertHTML, 'fixture-password'), 'The overview contains no session or credentials');
+    check(false, @IPS_GetObjectIDByIdent('RecentAlerts', $otherCamera), 'A camera on another gateway stays excluded');
 
     $rows = formValues($configurator);
     check($system, $rows[0]['instanceID'], 'Configurator uses this gateway system');
@@ -313,6 +328,15 @@ PEM;
     check($invalid, BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode($certificate . "\n-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----")), 'Files with a private key section are rejected');
     check('The certificate file exceeds 64 KiB.', BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode(str_repeat('X', 64 * 1024 + 1))), 'Oversized files are rejected');
     check($saved, IPS_GetConfiguration($gateway), 'Rejected uploads preserve the saved certificate and surrounding settings');
+
+    $quietCamera = IPS_CreateInstance($cameraModule);
+    IPS_SetProperty($quietCamera, 'ShortName', 'Front.10');
+    IPS_SetProperty($quietCamera, 'ShowRecentAlerts', true);
+    IPS_ApplyChanges($quietCamera);
+    $setBuffer->invoke($gatewayInterface, 'RecentAlertsPoll', '0');
+    BlueIrisGateway_SyncData($gateway);
+    check(true, str_contains(value($quietCamera, 'RecentAlerts'), 'other camera'), 'A full combined result cannot hide alarms from a quieter camera');
+    check(3, substr_count(value($camera, 'RecentAlerts'), '<article'), 'Repeated alerts in the combined list keep the per-camera limit');
 
     checkStreamMedia($gatewayModule, $cameraModule);
 
