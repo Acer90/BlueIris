@@ -111,7 +111,7 @@ class BlueIrisGateway extends IPSModule
         return is_array($responses) && in_array('alarm-accepted', $responses, true) ? 204 : 404;
     }
 
-    /** Imports the base64 payload from SelectFile and returns the popup's error message. */
+    /** Validates the selected PEM and stages it in the open form for Apply. */
     public function ImportTlsCertificate(string $file): string
     {
         if ($file === '') {
@@ -134,23 +134,10 @@ class BlueIrisGateway extends IPSModule
         if ($certificate === '' || !TlsTrust::isValid($certificate)) {
             return $this->Translate('The file must contain only public PEM certificates supported by this PHP runtime.');
         }
-        if (IPS_HasChanges($this->InstanceID)) {
-            return $this->Translate('Apply or discard pending gateway changes before importing.');
+        if (!$this->UpdateFormField('TlsCertificate', 'value', $certificate)) {
+            return $this->Translate('The PEM certificate could not be loaded into the form.');
         }
 
-        $previous = $this->ReadPropertyString('TlsCertificate');
-        if ($certificate === $previous) {
-            return '';
-        }
-        if (IPS_SetProperty($this->InstanceID, 'TlsCertificate', $certificate) === false) {
-            return $this->Translate('The PEM certificate could not be saved.');
-        }
-        if (IPS_ApplyChanges($this->InstanceID) === false) {
-            IPS_SetProperty($this->InstanceID, 'TlsCertificate', $previous);
-            return $this->Translate('The PEM certificate could not be saved.');
-        }
-
-        $this->ReloadForm();
         return '';
     }
 

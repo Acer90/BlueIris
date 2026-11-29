@@ -5,7 +5,7 @@
 - Diese Bibliotheksversion setzt IP-Symcon 9.0 oder höher voraus. Aktualisiere eine ältere Symcon-Installation vor dem Wechsel auf diesen Stand.
 - Gateway und MJPEG-Stream können über HTTPS mit Zertifikatsprüfung verbunden werden. Vorhandene Stream-Medien lassen sich über ihre bisherige Medien-ID auf die neue Adresse umstellen.
 - Das Gateway kann ein öffentliches PEM-Zertifikat für die HTTPS-API und die Prüfung von MJPEG-Streams verwenden.
-- Das Gateway importiert öffentliche PEM-Zertifikatdateien über die Symcon-Konsole. Der manuelle PEM-Editor ist standardmäßig eingeklappt.
+- In der Symcon-Konsole lässt sich eine öffentliche PEM-Zertifikatdatei ins Gateway-Formular laden. Das Gateway verwendet das Zertifikat nach dem Speichern mit **Übernehmen**.
 - **Stream-Adresse aktualisieren** pflegt RTSPS für Symcon-Kacheln und HTTPS-MJPEG für IPSView in zwei Medienobjekten. Vorhandene Medien-IDs bleiben erhalten. Achtung: Wähle für bisher mit `Stream` verknüpfte IPSView-Ansichten einmal das Medium `MJPEG`.
 - Die Systeminstanz zeigt die letzte erfolgreiche Blue-Iris-Verbindung, Kameras ohne Signal, die Anzahl der Warnungen und den Speicherstatus einschließlich Überbelegung an.
 - Einzelkameras können ihre drei letzten Alarme mit Vorschaubild, KI-Ergebnis und Link zur Aufnahme in UI3 anzeigen.

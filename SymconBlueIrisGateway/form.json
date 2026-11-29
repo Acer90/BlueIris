@@ -90,7 +90,7 @@
                 "items": [
                     {
                         "type": "Label",
-                        "caption": "Choose a public PEM certificate. Import replaces the certificate for this gateway."
+                        "caption": "Choose a public PEM certificate to fill in the form. Use Apply to save it."
                     },
                     {
                         "type": "SelectFile",
@@ -101,7 +101,7 @@
                 ],
                 "buttons": [
                     {
-                        "caption": "Import",
+                        "caption": "Load into form",
                         "onClick": "echo BlueIrisGateway_ImportTlsCertificate($id, $TlsCertificateFile ?? '');"
                     }
                 ]

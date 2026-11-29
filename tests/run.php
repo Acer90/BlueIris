@@ -53,9 +53,21 @@ IPS\ModuleLoader::loadLibrary($root . '/library.json');
 
 class TimedBlueIrisGateway extends BlueIrisGateway
 {
+    public array $formUpdates = [];
+    public bool $formAvailable = true;
+
     protected function getTime()
     {
         return 0;
+    }
+
+    protected function UpdateFormField($Field, $Parameter, $Value): bool
+    {
+        if (!$this->formAvailable) {
+            return false;
+        }
+        $this->formUpdates[$Field][$Parameter] = $Value;
+        return true;
     }
 }
 
@@ -539,21 +551,37 @@ PEM;
 
     $upload = base64_encode("\xEF\xBB\xBF" . $certificate . "\r\n");
     IPS_SetProperty($gateway, 'Interval', 11);
-    check('Apply or discard pending gateway changes before importing.', BlueIrisGateway_ImportTlsCertificate($gateway, $upload), 'Import preserves unrelated pending edits');
-    check('', json_decode(IPS_GetConfiguration($gateway), true)['TlsCertificate'], 'Pending changes block certificate replacement');
+    $beforeImport = IPS_GetConfiguration($gateway);
+    check('', BlueIrisGateway_ImportTlsCertificate($gateway, $upload), 'Import accepts a public PEM with a UTF-8 BOM alongside pending edits');
+    check(['TlsCertificate' => ['value' => $certificate]], $gatewayInterface->formUpdates, 'Import only queues the validated certificate for the native form');
+    check($beforeImport, IPS_GetConfiguration($gateway), 'Import leaves the stored configuration untouched');
+    check(true, IPS_HasChanges($gateway), 'Import leaves other pending edits unapplied');
+    $form = json_decode($gatewayInterface->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+    check('HTTPS uses the Symcon trust store', array_column($form['elements'], 'caption', 'name')['TlsCertificateStatus'], 'The connection still uses the saved trust settings before Apply');
     IPS_ResetChanges($gateway);
+    $gatewayInterface->formUpdates = [];
+    check($beforeImport, IPS_GetConfiguration($gateway), 'Discarding the form leaves its original configuration intact');
 
-    check('', BlueIrisGateway_ImportTlsCertificate($gateway, $upload), 'Import accepts a public PEM with a UTF-8 BOM');
+    IPS_SetProperty($gateway, 'Interval', 11);
+    check('', BlueIrisGateway_ImportTlsCertificate($gateway, $upload), 'The certificate can be imported again after discarding');
+    IPS_SetProperty($gateway, 'TlsCertificate', $gatewayInterface->formUpdates['TlsCertificate']['value']);
+    IPS_ApplyChanges($gateway);
     $saved = IPS_GetConfiguration($gateway);
-    check($certificate, json_decode($saved, true)['TlsCertificate'], 'Import saves only the decoded certificate');
+    check($certificate, json_decode($saved, true)['TlsCertificate'], 'The form certificate is saved by the normal Apply operation');
+    check(11, IPS_GetProperty($gateway, 'Interval'), 'Applying the form also saves its unrelated pending setting');
     $form = json_decode($gatewayInterface->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
     $labels = array_column($form['elements'], 'caption', 'name');
     check('PEM certificate stored for HTTPS', $labels['TlsCertificateStatus'], 'The saved certificate has a compact status');
 
+    $gatewayInterface->formUpdates = [];
     $invalid = 'The file must contain only public PEM certificates supported by this PHP runtime.';
     check($invalid, BlueIrisGateway_ImportTlsCertificate($gateway, '!!'), 'Invalid base64 is rejected');
     check($invalid, BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode($certificate . "\n-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----")), 'Files with a private key section are rejected');
     check('The certificate file exceeds 64 KiB.', BlueIrisGateway_ImportTlsCertificate($gateway, base64_encode(str_repeat('X', 64 * 1024 + 1))), 'Oversized files are rejected');
+    check([], $gatewayInterface->formUpdates, 'Rejected imports do not overwrite a form draft');
+    $gatewayInterface->formAvailable = false;
+    check('The PEM certificate could not be loaded into the form.', BlueIrisGateway_ImportTlsCertificate($gateway, $upload), 'A failed form update returns an error');
+    $gatewayInterface->formAvailable = true;
     check($saved, IPS_GetConfiguration($gateway), 'Rejected uploads preserve the saved certificate and surrounding settings');
 
     $quietCamera = IPS_CreateInstance($cameraModule);
