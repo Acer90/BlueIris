@@ -40,13 +40,7 @@ class BlueIrisGateway extends IPSModule
         parent::ApplyChanges();
         $this->SetBuffer('BlueIrisSession', '');
         if ($this->GetAlarmWebhookToken() !== '') {
-            $script = <<<'PHP'
-                <?php
-                if (($_IPS['SENDER'] ?? '') === 'WebHook') {
-                    BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
-                }
-                PHP;
-            $this->RegisterScript('AlarmWebhook', $this->Translate('Blue Iris alarm webhook'), $script, 0);
+            $this->ConfigureAlarmWebhookScript();
         }
         if ($this->GetBaseURL() === null) {
             $this->SetTimerInterval('SyncData', 0);
@@ -79,18 +73,49 @@ class BlueIrisGateway extends IPSModule
         return json_encode($form, JSON_THROW_ON_ERROR);
     }
 
-    public function ProcessAlarmWebhook(): void
+    private function ConfigureAlarmWebhookScript(): void
     {
-        header('Cache-Control: no-store');
-        $status = $this->ReceiveAlarmWebhook(
-            $_SERVER['REQUEST_METHOD'] ?? '',
-            $_SERVER['HTTP_X_BLUEIRIS_EVENT_TOKEN'] ?? '',
-            static fn () => file_get_contents('php://input', false, null, 0, AlarmEvent::MAX_BODY_BYTES + 1)
-        );
-        if ($status === 405) {
-            header('Allow: POST');
+        $script = <<<'PHP'
+            <?php
+            if (($_IPS['SENDER'] ?? '') !== 'WebHook') {
+                return;
+            }
+            header('Cache-Control: no-store');
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            $body = file_get_contents('php://input', false, null, 0, BODY_LIMIT);
+            if ($body === false) {
+                http_response_code(400);
+                return;
+            }
+            $encoded = base64_encode($body);
+            $signature = hash_hmac('sha256', $method . "\n" . $encoded, $_SERVER['HTTP_X_BLUEIRIS_EVENT_TOKEN'] ?? '');
+            $status = BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']), $method, $signature, $encoded);
+            if ($status === 405) {
+                header('Allow: POST');
+            }
+            http_response_code($status);
+            PHP;
+        $script = str_replace('BODY_LIMIT', (string) (AlarmEvent::MAX_BODY_BYTES + 1), $script);
+
+        $id = @IPS_GetObjectIDByIdent('AlarmWebhook', $this->InstanceID);
+        if ($id === false) {
+            $this->RegisterScript('AlarmWebhook', $this->Translate('Blue Iris alarm webhook'), $script, 0);
+            return;
         }
-        http_response_code($status);
+        if (!IPS_ScriptExists($id)) {
+            return;
+        }
+
+        // Replace only the previously generated script and keep the registered hook target ID.
+        $legacy = <<<'PHP'
+            <?php
+            if (($_IPS['SENDER'] ?? '') === 'WebHook') {
+                BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
+            }
+            PHP;
+        if (str_replace("\r\n", "\n", trim((string) IPS_GetScriptContent($id))) === $legacy) {
+            IPS_SetScriptContent($id, $script);
+        }
     }
 
     private function GetAlarmWebhookToken(): string
@@ -99,7 +124,7 @@ class BlueIrisGateway extends IPSModule
         return preg_match('/^[A-Za-z0-9_-]{32,128}$/D', $token) === 1 ? $token : '';
     }
 
-    private function ReceiveAlarmWebhook(string $method, string $token, callable $readBody): int
+    public function ProcessAlarmWebhook(string $method = '', string $signature = '', string $encodedBody = ''): int
     {
         $configuredToken = $this->GetAlarmWebhookToken();
         if ($configuredToken === '') {
@@ -108,12 +133,16 @@ class BlueIrisGateway extends IPSModule
         if ($method !== 'POST') {
             return 405;
         }
-        if (!hash_equals($configuredToken, $token)) {
+        // The module has no HTTP request context. Authenticate the forwarded payload without receiving the raw token.
+        if (!hash_equals(hash_hmac('sha256', $method . "\n" . $encodedBody, $configuredToken), $signature)) {
             return 403;
         }
 
-        $body = $readBody();
-        if (!is_string($body)) {
+        if (strlen($encodedBody) > 4 * intdiv(AlarmEvent::MAX_BODY_BYTES + 3, 3)) {
+            return 413;
+        }
+        $body = base64_decode($encodedBody, true);
+        if ($body === false) {
             return 400;
         }
         if (strlen($body) > AlarmEvent::MAX_BODY_BYTES) {

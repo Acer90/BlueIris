@@ -65,6 +65,8 @@ X-BlueIris-Event-Token: <dein Token>
 
 Blue Iris muss für den Alarm einen Datenbankeintrag und dessen Zeitstempel liefern. Symcon akzeptiert den WebHook per POST mit passendem Token. Ein leerer Token im Gateway deaktiviert den Empfang. [Blue-Iris-Webanfragen und Makros](https://blueirissoftware.com/BlueIris.PDF#page=185) · [WebHook Control](https://www.symcon.de/de/llms/modules/webhook-control.md)
 
+Nach dem Modulupdate wird das ursprünglich erzeugte Alarm-WebHook-Skript beim Anwenden der Gateway-Konfiguration aktualisiert. Seine Skript-ID und die Zuordnung in **WebHook Control** bleiben erhalten. Eigene Änderungen am Skript bleiben bestehen.
+
 ## 6. PHP-Befehlsreferenz
 
 <!-- language: php -->

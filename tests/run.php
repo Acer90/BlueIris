@@ -211,13 +211,28 @@ try {
     check(false, @IPS_GetObjectIDByIdent('RecentAlerts', $otherCamera), 'A camera on another gateway stays excluded');
 
     check(false, @IPS_GetObjectIDByIdent('AlertEvent', $camera), 'Alarm events are opt-in per camera');
-    $receiveAlarm = new ReflectionMethod(BlueIrisGateway::class, 'ReceiveAlarmWebhook');
     $alarmBody = '@7001|2026-09-16T18:10:12.345+02:00|Front.1|MOTION_A|person:92%';
     $alarmToken = str_repeat('fixture-', 5);
-    check(404, $receiveAlarm->invoke($gatewayInterface, 'POST', $alarmToken, static fn () => $alarmBody), 'Alarm webhook is disabled by default');
+    $deliverAlarm = static function (string $method, string $body, string $token) use ($gateway): int {
+        $encoded = base64_encode($body);
+        $signature = hash_hmac('sha256', $method . "\n" . $encoded, $token);
+        return BlueIrisGateway_ProcessAlarmWebhook($gateway, $method, $signature, $encoded);
+    };
+    check(404, $deliverAlarm('POST', $alarmBody, $alarmToken), 'Alarm webhook is disabled by default');
+    $legacyHook = IPS_CreateScript(0);
+    IPS_SetParent($legacyHook, $gateway);
+    IPS_SetIdent($legacyHook, 'AlarmWebhook');
+    IPS_SetScriptContent($legacyHook, <<<'PHP'
+        <?php
+        if (($_IPS['SENDER'] ?? '') === 'WebHook') {
+            BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
+        }
+        PHP);
     IPS_SetProperty($gateway, 'AlarmWebhookToken', $alarmToken);
     IPS_ApplyChanges($gateway);
-    $postAlarm = static fn (string $body): int => $receiveAlarm->invoke($gatewayInterface, 'POST', $alarmToken, static fn () => $body);
+    check($legacyHook, IPS_GetObjectIDByIdent('AlarmWebhook', $gateway), 'Existing webhook registrations keep their script ID');
+    check(true, str_contains(IPS_GetScriptContent($legacyHook), "file_get_contents('php://input'"), 'The existing script is migrated to read the request in its own context');
+    $postAlarm = static fn (string $body): int => $deliverAlarm('POST', $body, $alarmToken);
     check(404, $postAlarm($alarmBody), 'An authenticated alarm only reaches opted-in cameras');
     IPS_SetProperty($camera, 'EnableAlarmEvents', true);
     IPS_ApplyChanges($camera);
@@ -225,9 +240,10 @@ try {
     IPS_ApplyChanges($otherCamera);
     $alarmEventID = IPS_GetObjectIDByIdent('AlertEvent', $camera);
     check(0, IPS_GetVariable($alarmEventID)['VariableAction'], 'The alarm event is a read-only event source');
-    $unreadableBody = static fn () => throw new RuntimeException('Rejected requests must not read the body');
-    check(403, $receiveAlarm->invoke($gatewayInterface, 'POST', 'wrong-token', $unreadableBody), 'The token is required before reading the payload');
-    check(405, $receiveAlarm->invoke($gatewayInterface, 'GET', $alarmToken, $unreadableBody), 'Only POST can publish an event');
+    check(403, $deliverAlarm('POST', $alarmBody, 'wrong-token'), 'An invalid signature cannot publish an alarm');
+    check(405, $deliverAlarm('GET', $alarmBody, $alarmToken), 'Only POST can publish an event');
+    $signature = hash_hmac('sha256', "POST\n" . base64_encode($alarmBody), $alarmToken);
+    check(403, BlueIrisGateway_ProcessAlarmWebhook($gateway, 'POST', $signature, base64_encode($alarmBody . ' altered')), 'A signature cannot authorize a different payload');
     check(413, $postAlarm(str_repeat('x', 4097)), 'Oversized payloads are rejected');
     check(422, $postAlarm('@7001|2026-02-30T18:10:12Z|Front.1|MOTION_A|person:92%'), 'An invalid timestamp cannot trigger an automation');
     check(404, $postAlarm(str_replace('Front.1', 'Front.10', $alarmBody)), 'A different camera name is not treated as a prefix match');
