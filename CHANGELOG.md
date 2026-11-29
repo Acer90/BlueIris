@@ -8,6 +8,7 @@
 - **Stream-Adresse aktualisieren** pflegt RTSPS für Symcon-Kacheln und HTTPS-MJPEG für IPSView in zwei Medienobjekten. Vorhandene Medien-IDs bleiben erhalten. Achtung: Wähle für bisher mit `Stream` verknüpfte IPSView-Ansichten einmal das Medium `MJPEG`.
 - Die Systeminstanz zeigt die letzte erfolgreiche Blue-Iris-Verbindung, Kameras ohne Signal, die Anzahl der Warnungen und den Speicherstatus einschließlich Überbelegung an.
 - Einzelkameras können ihre drei letzten Alarme mit Vorschaubild, KI-Ergebnis und Link zur Aufnahme in UI3 anzeigen.
+- Die Systeminstanz übernimmt Blue-Iris-Profilnamen und bietet optional bestätigte Aktionen für temporären Profilwechsel, Halten und Fortsetzen des Zeitplans.
 
 ## Fixes
 

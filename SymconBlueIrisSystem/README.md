@@ -50,6 +50,14 @@ Die Störungsübersicht steht in den Variablen unter der Systeminstanz. Sie verw
 Die Übersicht behält bei fehlgeschlagenen Abfragen die zuletzt empfangenen Werte.
 
 ## 5. Einrichten im Modul
+
+### Profilwahl
+
+**Aktiver Profilname** und **Profilmodus** zeigen den von Blue Iris gemeldeten Zustand. Die Systeminstanz übernimmt die Profilnamen vom verbundenen Gateway. **Profilsteuerung aktivieren** schaltet die Bedienung für diese Instanz frei. Das Gateway-Konto benötigt für die expliziten Moduswechsel Blue-Iris-Administratorrechte.
+
+Wähle im Modulformular ein **Blue-Iris-Profil** und verwende **Temporär wechseln**, **Gewähltes Profil halten** oder **Zeitplan fortsetzen**. In der Visualisierung wechselt die bestehende Variable **Profil** temporär zum gewählten Profil. Mit **Profilmodus** lässt sich das aktive Profil halten, temporär verwenden oder der Zeitplan fortsetzen. Angezeigt wird der nach dem Befehl von Blue Iris zurückgelesene Zustand.
+
+Für Skripte steht `SymconBlueIrisSystem_SetProfileMode($instanceID, $mode, $profile)` zur Verfügung. `0` setzt den Zeitplan fort, `1` hält das Profil und `2` wechselt temporär. Mit `-1` als Profilnummer verwendet die Aktion das aktuell gemeldete Profil. Die Methode liefert `true`, wenn Blue Iris den gewünschten Zustand bestätigt.
     
 - Das Interval legt fest wie oft Clips Alerts und Logs von BlueIris abgerufen werden
 

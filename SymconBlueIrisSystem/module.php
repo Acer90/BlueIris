@@ -19,6 +19,7 @@
             $this->RegisterPropertyBoolean("GetClips", false);
             $this->RegisterPropertyBoolean("GetAlerts", false);
             $this->RegisterPropertyBoolean("GetLog", false);
+            $this->RegisterPropertyBoolean('EnableProfileControl', false);
 
             $this->RegisterPropertyInteger("Interval", 60);
 
@@ -57,6 +58,18 @@
             $this->RegisterVariableString('CamerasWithoutSignal', $this->Translate('Cameras without signal'), '', 6);
             $this->RegisterVariableInteger('Warnings', $this->Translate('Blue Iris warnings'), '', 7);
             $this->RegisterVariableString('StorageStatus', $this->Translate('Storage status'), '', 8);
+            if (!IPS_VariableProfileExists('BlueIris.ProfileMode')) {
+                IPS_CreateVariableProfile('BlueIris.ProfileMode', 1);
+                foreach ([-1 => 'Unknown', 0 => 'Schedule', 1 => 'Hold', 2 => 'Temporary'] as $value => $caption) {
+                    IPS_SetVariableProfileAssociation('BlueIris.ProfileMode', $value, $this->Translate($caption), '', -1);
+                }
+            }
+            $newProfileMode = @IPS_GetObjectIDByIdent('ProfileMode', $this->InstanceID) === false;
+            $this->RegisterVariableString('ProfileName', $this->Translate('Active profile name'), '', 9);
+            $this->RegisterVariableInteger('ProfileMode', $this->Translate('Profile mode'), 'BlueIris.ProfileMode', 10);
+            if ($newProfileMode) {
+                $this->SetValue('ProfileMode', -1);
+            }
 
             if($this->ReadPropertyBoolean("GetClips")){
                 $this->RegisterVariableString("Clips",  $this->Translate("Clips"), "", 11);
@@ -70,7 +83,13 @@
                 $this->RegisterVariableString("Log",  $this->Translate("Logs"), "", 13);
             }
 
-            //$this->EnableAction("Profile"); //Aktuelle ohne Funktion deshalb deaktiviert!!!
+            foreach (['Profile', 'ProfileMode'] as $ident) {
+                if ($this->ReadPropertyBoolean('EnableProfileControl')) {
+                    $this->EnableAction($ident);
+                } else {
+                    $this->DisableAction($ident);
+                }
+            }
 
             if($this->ReadPropertyBoolean("GetClips") || $this->ReadPropertyBoolean("GetAlerts") || $this->ReadPropertyBoolean("GetLog")){
                 $this->SetTimerInterval("SyncData", max(0, $this->ReadPropertyInteger("Interval")) * 1000);
@@ -84,16 +103,87 @@
 
         public function RequestAction($Ident, $Value) {
             switch($Ident) {
-                case "Profile":
-                    //Aktuelle ohne Funktion deshalb deaktiviert!!!
-                    $response = $this->Status(null, $Value);
-                    $result = is_string($response) ? json_decode($response, true) : null;
-                    if (is_numeric($result["profile"] ?? null)) {
-                        $this->SetValue($Ident, (int) $result["profile"]);
+                case 'Profile':
+                case 'ProfileMode':
+                    if (!is_int($Value) || $Value < 0
+                        || !($Ident === 'Profile' ? $this->SetProfileMode(2, $Value) : $this->SetProfileMode($Value))) {
+                        throw new RuntimeException($this->Translate('Profile change could not be confirmed.'));
                     }
                     break;
                 default:
                     throw new Exception("Invalid Ident");
+            }
+        }
+
+        public function GetConfigurationForm(): string
+        {
+            $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true, 512, JSON_THROW_ON_ERROR);
+            if (!$this->ReadPropertyBoolean('EnableProfileControl')) {
+                $form['actions'] = [];
+            } else {
+                $names = $this->ProfileNames();
+                foreach ($form['actions'] as &$action) {
+                    if (($action['name'] ?? null) === 'TargetProfile') {
+                        foreach ($names as $profile => $name) {
+                            $action['options'][] = ['caption' => $name, 'value' => $profile];
+                        }
+                        $active = $this->GetValue('Profile');
+                        $action['value'] = isset($names[$active]) ? $active : 0;
+                    }
+                }
+                unset($action);
+            }
+            return json_encode($form, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+
+        public function SetProfileMode(int $mode, int $profile = -1): bool
+        {
+            if (!$this->ReadPropertyBoolean('EnableProfileControl') || $mode < 0 || $mode > 2 || $profile < -1 || $profile > 7) {
+                return false;
+            }
+            $response = $this->SendDataToParent(DataMessage::encode(DataMessage::SYSTEM_REQUEST, [
+                'cmd' => 'SetProfileMode', 'data' => ['mode' => $mode, 'profile' => $profile === -1 ? null : $profile]
+            ]));
+            $result = is_string($response) ? json_decode($response, true) : null;
+            if (is_array($result['state'] ?? null)) {
+                $this->UpdateProfileStatus($result['state']);
+            }
+            return ($result['confirmed'] ?? false) === true;
+        }
+
+        private function ProfileNames(): array
+        {
+            $names = json_decode($this->GetBuffer('ProfileNames'), true) ?? [];
+            foreach (range(0, 7) as $profile) {
+                $names[$profile] ??= $profile === 0 ? $this->Translate('Inactive') : $this->Translate('Profile') . ' ' . $profile;
+            }
+            ksort($names);
+            return $names;
+        }
+
+        private function UpdateProfileStatus(array $status): void
+        {
+            $sampleTime = $status['profileSampleTime'] ?? null;
+            if (is_numeric($sampleTime)) {
+                if ((float) $sampleTime < (float) $this->GetBuffer('ProfileSampleTime')) {
+                    return;
+                }
+                $this->SetBuffer('ProfileSampleTime', (string) $sampleTime);
+            }
+            if (is_numeric($status['profile'] ?? null)) {
+                $this->SetValue('Profile', (int) $status['profile']);
+            }
+            if (@IPS_GetObjectIDByIdent('ProfileMode', $this->InstanceID) === false) {
+                return;
+            }
+            if (is_array($status['profileNames'] ?? null)) {
+                $this->SetBuffer('ProfileNames', json_encode($status['profileNames'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+            }
+            $names = $this->ProfileNames();
+            $this->SetValue('ProfileName', $names[$this->GetValue('Profile')] ?? '');
+            $mode = $status['lock'] ?? null;
+            if (in_array($mode, [0, 1, 2, '0', '1', '2'], true)) {
+                $this->SetValue('ProfileMode', (int) $mode);
             }
         }
 
@@ -118,9 +208,7 @@
             }
 
             $status = $payload;
-            if (is_numeric($status['profile'] ?? null)) {
-                $this->SetValue("Profile", (int) $status['profile']);
-            }
+            $this->UpdateProfileStatus($status);
             if (is_numeric($status['cpu'] ?? null)) {
                 $this->SetValue("CPU", (int) $status['cpu']);
             }

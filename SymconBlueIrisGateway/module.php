@@ -148,6 +148,10 @@ class BlueIrisGateway extends IPSModule
                 return $this->SendCommand('trigger', $data);
             case 'Status':
                 return $this->SendCommand('status', $data);
+            case 'SetProfileMode':
+                return (json_decode($JSONString, true)['DataID'] ?? null) === DataMessage::SYSTEM_REQUEST
+                    ? json_encode($this->ChangeProfileMode($data), JSON_THROW_ON_ERROR)
+                    : null;
             case 'Log':
                 return $this->SendCommand('log', $data);
             case 'SysConfig':
@@ -294,15 +298,94 @@ class BlueIrisGateway extends IPSModule
             }
         }
 
-        $status = $this->Request('status', [], $session);
-        if (($status['body']['result'] ?? null) === 'success' && is_array($status['body']['data'] ?? null)) {
-            $this->SendDataToChildren(DataMessage::encode(DataMessage::SYSTEM_UPDATE, [
-                'cmd'     => 'Status',
-                'payload' => $status['body']['data']
-            ]));
+        $profileLock = 'BlueIris.Profile.' . $this->InstanceID;
+        if (IPS_SemaphoreEnter($profileLock, 0)) {
+            try {
+                $status = $this->ReadSystemStatus($session);
+            } finally {
+                IPS_SemaphoreLeave($profileLock);
+            }
+            if ($status !== null) {
+                $this->SendDataToChildren(DataMessage::encode(DataMessage::SYSTEM_UPDATE, ['cmd' => 'Status', 'payload' => $status]));
+            }
         }
         if ($cameras !== null) {
             $this->SyncRecentAlerts($cameras, $session);
+        }
+    }
+
+    private function ReadSystemStatus(string $session): ?array
+    {
+        $body = $this->Request('status', [], $session)['body'] ?? null;
+        if (($body['result'] ?? null) !== 'success' || !is_array($body['data'] ?? null)) {
+            return null;
+        }
+        $status = $body['data'];
+        $status['profileNames'] = json_decode($this->GetBuffer('ProfileNames'), true) ?? [];
+        $status['profileSampleTime'] = microtime(true);
+        return $status;
+    }
+
+    private function ChangeProfileMode(array $data): array
+    {
+        // The explicit /admin lock values differ from the values returned by JSON status.
+        $lockValues = [0 => 0, 1 => 2, 2 => 1];
+        $mode = $data['mode'] ?? null;
+        $profile = $data['profile'] ?? null;
+        $lock = 'BlueIris.Profile.' . $this->InstanceID;
+        $failed = ['confirmed' => false];
+        if (!is_int($mode) || !isset($lockValues[$mode]) || ($profile !== null && (!is_int($profile) || $profile < 0 || $profile > 7))
+            || !IPS_SemaphoreEnter($lock, 1000)) {
+            return $failed;
+        }
+        try {
+            $session = $this->Login();
+            if ($session === 'ERROR' || $this->GetBuffer('ProfileAdmin') !== '1') {
+                return $failed;
+            }
+            $before = $this->ReadSystemStatus($session);
+            $active = $before['profile'] ?? null;
+            $reportedMode = $before['lock'] ?? null;
+            if (!in_array($active, [0, 1, 2, 3, 4, 5, 6, 7, '0', '1', '2', '3', '4', '5', '6', '7'], true)
+                || !in_array($reportedMode, [0, 1, 2, '0', '1', '2'], true)) {
+                return $failed;
+            }
+            $target = $mode === 0 ? (int) $active : ($profile ?? (int) $active);
+            $matches = static fn (array $state): bool =>
+                in_array($state['lock'] ?? null, [$mode, (string) $mode], true)
+                && ($mode === 0 || in_array($state['profile'] ?? null, [$target, (string) $target], true));
+            $profileKeys = array_flip(['profile', 'lock', 'profileNames', 'profileSampleTime']);
+            if ($matches($before)) {
+                return ['confirmed' => true, 'state' => array_intersect_key($before, $profileKeys)];
+            }
+
+            $base = $this->GetBaseURL();
+            if ($base === null || !function_exists('curl_init')) {
+                return $failed;
+            }
+            $curl = curl_init($base . '/admin?' . http_build_query(['profile' => $target, 'lock' => $lockValues[$mode]]));
+            if ($curl === false) {
+                return $failed;
+            }
+            $timeout = max(1, $this->ReadPropertyInteger('Timeout'));
+            curl_setopt_array($curl, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_COOKIE => 'PHPSESSID=' . $session,
+                CURLOPT_CONNECTTIMEOUT => $timeout,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2
+            ]);
+            if (!TlsTrust::configure($curl, $this->GetTlsCertificate())) {
+                return $failed;
+            }
+            // A timeout leaves the outcome unknown. Read it back without repeating the command.
+            curl_exec($curl);
+            $after = $this->ReadSystemStatus($session);
+            return $after === null ? $failed : ['confirmed' => $matches($after), 'state' => array_intersect_key($after, $profileKeys)];
+        } finally {
+            IPS_SemaphoreLeave($lock);
         }
     }
 
@@ -472,6 +555,18 @@ class BlueIrisGateway extends IPSModule
         }
 
         $this->SetBuffer('BlueIrisSession', $session);
+        $profiles = $response['data']['profiles'] ?? null;
+        $names = [];
+        if (is_array($profiles)) {
+            foreach (range(0, 7) as $profile) {
+                $name = $profiles[$profile] ?? null;
+                if (is_string($name) && trim($name) !== '') {
+                    $names[$profile] = trim($name);
+                }
+            }
+        }
+        $this->SetBuffer('ProfileNames', json_encode($names, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        $this->SetBuffer('ProfileAdmin', ($response['data']['admin'] ?? false) === true ? '1' : '0');
         $this->SetStatus(102);
         return $session;
     }

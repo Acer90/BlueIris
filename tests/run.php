@@ -75,6 +75,9 @@ $modules['{CDFC7E83-C425-E923-9B6F-ECB22F3DFCC9}']['Class'] = TimedBlueIrisSyste
 $moduleRegistry->setValue(null, $modules);
 
 $fixtureRouter = __DIR__ . '/blue-iris-fixture.php';
+$profileStateFile = tempnam(sys_get_temp_dir(), 'blueiris-profile-');
+file_put_contents($profileStateFile, '{"profile":1,"lock":0,"writes":0}');
+putenv('BLUEIRIS_PROFILE_FIXTURE_STATE=' . $profileStateFile);
 $socket = stream_socket_server('tcp://127.0.0.1:0');
 if ($socket === false) {
     throw new RuntimeException('Could not reserve a local fixture port.');
@@ -161,6 +164,34 @@ try {
     check(0, value($otherSystem, 'LastSuccessfulConnection'), 'Health is scoped to the connected gateway');
     check('Eingang Süd', value($system, 'CamerasWithoutSignal'), 'Only enabled individual cameras are listed once');
     check(3, value($system, 'Warnings'), 'The Blue Iris warning count accepts the returned integer string');
+    $profileID = IPS_GetObjectIDByIdent('Profile', $system);
+    check('Day', value($system, 'ProfileName'), 'The displayed Blue Iris profile name comes from login metadata');
+    check(0, value($system, 'ProfileMode'), 'The run state is displayed as reported by Blue Iris');
+    check(false, SymconBlueIrisSystem_SetProfileMode($system, 2, 2), 'Profile control is opt-in');
+    IPS_SetProperty($system, 'EnableProfileControl', true);
+    IPS_ApplyChanges($system);
+    check($profileID, IPS_GetObjectIDByIdent('Profile', $system), 'Enabling profile control keeps the existing Profile ID');
+    $profileForm = json_decode($systemInterface->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+    check('Night', $profileForm['actions'][0]['options'][2]['caption'], 'The selector displays names from this gateway');
+    check(true, SymconBlueIrisSystem_SetProfileMode($system, 2, 2), 'Switching temporarily is confirmed by a fresh status response');
+    check('Night', value($system, 'ProfileName'), 'The confirmed profile name is displayed');
+    check(2, value($system, 'ProfileMode'), 'Temporary mode uses the JSON response code');
+    check(true, SymconBlueIrisSystem_SetProfileMode($system, 2, 2), 'Repeating the same action is idempotent');
+    check(1, json_decode(file_get_contents($profileStateFile), true)['writes'], 'Repeating the action avoids a second write');
+    check(true, SymconBlueIrisSystem_SetProfileMode($system, 1, -1), 'Holding the current profile is confirmed');
+    check(1, value($system, 'ProfileMode'), 'Held mode uses the JSON response code');
+    check(false, SymconBlueIrisSystem_SetProfileMode($system, 2, 7), 'A write without matching readback is reported as failed');
+    check('Night', value($system, 'ProfileName'), 'A rejected write does not display the requested profile');
+    check(true, SymconBlueIrisSystem_SetProfileMode($system, 0, -1), 'Returning to the schedule is confirmed');
+    check('Day', value($system, 'ProfileName'), 'The schedule may resume on a different profile');
+    check(0, value($system, 'ProfileMode'), 'The confirmed schedule state is displayed');
+    $fixtureProfileState = json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR);
+    $fixtureProfileState['admin'] = false;
+    file_put_contents($profileStateFile, json_encode($fixtureProfileState, JSON_THROW_ON_ERROR));
+    check(false, SymconBlueIrisSystem_SetProfileMode($system, 2, 2), 'Accounts without admin rights cannot change the profile');
+    check($fixtureProfileState['writes'], json_decode(file_get_contents($profileStateFile), true)['writes'], 'An unauthorized profile change is never sent');
+    unset($fixtureProfileState['admin']);
+    file_put_contents($profileStateFile, json_encode($fixtureProfileState, JSON_THROW_ON_ERROR));
     $storage = "Test A: 1.5 GiB free of 4.0 GiB, 0.5 GiB used by Blue Iris, 3.0 GiB allocated | overallocated by 1.0 GiB\n"
         . 'Test B: 4.0 GiB free of 4.0 GiB, 0.0 GiB used by Blue Iris, 1.0 GiB allocated';
     check($storage, value($system, 'StorageStatus'), 'Storage distinguishes free space from Blue Iris allocation');
@@ -344,4 +375,6 @@ PEM;
 } finally {
     proc_terminate($fixture);
     proc_close($fixture);
+    putenv('BLUEIRIS_PROFILE_FIXTURE_STATE');
+    unlink($profileStateFile);
 }

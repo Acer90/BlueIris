@@ -35,6 +35,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $_SERVER['REQUEST_URI'] === '/alerts
     return;
 }
 
+$profileStateFile = getenv('BLUEIRIS_PROFILE_FIXTURE_STATE');
+$profileState = $profileStateFile && is_file($profileStateFile)
+    ? json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR)
+    : ['profile' => 1, 'lock' => 0, 'writes' => 0];
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/admin') {
+    if (($_COOKIE['PHPSESSID'] ?? '') !== 'fixture-session' || !$profileStateFile
+        || !preg_match('/^[0-7]$/D', $_GET['profile'] ?? '') || !preg_match('/^[0-2]$/D', $_GET['lock'] ?? '')) {
+        http_response_code(403);
+        return;
+    }
+    ++$profileState['writes'];
+    if ((int) $_GET['profile'] !== 7) {
+        $profileState['lock'] = [0, 2, 1][(int) $_GET['lock']];
+        $profileState['profile'] = $profileState['lock'] === 0 ? 1 : (int) $_GET['profile'];
+    }
+    file_put_contents($profileStateFile, json_encode($profileState, JSON_THROW_ON_ERROR));
+    return;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $_SERVER['REQUEST_URI'] !== '/json') {
     http_response_code(404);
     return;
@@ -52,7 +71,9 @@ if ($command === 'login') {
     if ($session === '') {
         $response = $failure + ['session' => $fixtureSession];
     } elseif ($session === $fixtureSession && ($request['response'] ?? '') === md5('fixture-user:fixture-session:fixture-password')) {
-        $response = $success + ['session' => $fixtureSession];
+        $response = $success + ['session' => $fixtureSession, 'data' => [
+            'admin' => $profileState['admin'] ?? true, 'profiles' => ['Inactive', 'Day', 'Night', 'Vacation', '', '', '', 'Rejected']
+        ]];
     } else {
         $response = $failure;
     }
@@ -72,7 +93,8 @@ if ($command === 'login') {
             break;
         case 'status':
             $response = $success + ['data' => [
-                'profile'  => $request['profile'] ?? 1,
+                'profile'  => $request['profile'] ?? $profileState['profile'],
+                'lock'     => (string) $profileState['lock'],
                 'cpu'      => 36,
                 'ram'      => 64 * 1024 * 1024,
                 'uptime'   => '00:17:32',
