@@ -1,43 +1,41 @@
 {
-    "elements":
-    [
+    "elements": [
         {
-            "type":"Configurator",
-            "name":"camList",
-            "caption":"Cameras",
+            "type": "Configurator",
+            "name": "camList",
+            "caption": "Cameras",
             "rowCount": 20,
-            "delete":true,
-            "sort":{
-                "column":"name",
-                "direction":"ascending"
+            "delete": true,
+            "sort": {
+                "column": "name",
+                "direction": "ascending"
             },
-            "columns":[
+            "columns": [
                 {
-                    "caption":"Name",
-                    "name":"name",
-                    "width":"auto"
+                    "caption": "Name",
+                    "name": "name",
+                    "width": "auto"
                 },
                 {
-                    "caption":"Short Name",
-                    "name":"shortName",
-                    "width":"200px"
+                    "caption": "Short Name",
+                    "name": "shortName",
+                    "width": "200px"
                 },
                 {
-                    "caption":"PTZ",
-                    "name":"ptz",
-                    "width":"100px"
+                    "caption": "PTZ",
+                    "name": "ptz",
+                    "width": "100px"
                 }
             ],
-            "values":[
-
-            ]
+            "values": []
         }
     ],
-    "actions":
-    [
-    ],
-    "status":
-    [
-        { "code": 102, "icon": "active", "caption": "Status OK!" }
+    "actions": [],
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Status OK!"
+        }
     ]
 }

@@ -38,12 +38,12 @@ final class AlarmEvent
         }
 
         return [
-            'id' => $id,
+            'id'        => $id,
             'timestamp' => $date->getTimestamp(),
-            'time' => $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'),
-            'camera' => $camera,
-            'trigger' => $trigger,
-            'aiResult' => $aiResult
+            'time'      => $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'),
+            'camera'    => $camera,
+            'trigger'   => $trigger,
+            'aiResult'  => $aiResult
         ];
     }
 }

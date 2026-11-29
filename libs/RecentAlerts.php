@@ -34,10 +34,10 @@ final class RecentAlerts
                 $record .= '-' . $offset;
             }
             $selected[$key][$id] = [
-                'date' => $date,
-                'path' => $path,
+                'date'   => $date,
+                'path'   => $path,
                 'record' => $record,
-                'memo' => is_string($alert['memo'] ?? null) ? substr(trim($alert['memo']), 0, 512) : ''
+                'memo'   => is_string($alert['memo'] ?? null) ? substr(trim($alert['memo']), 0, 512) : ''
             ];
         }
 

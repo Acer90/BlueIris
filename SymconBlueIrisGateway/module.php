@@ -7,10 +7,10 @@ require_once __DIR__ . '/../libs/TlsTrust.php';
 require_once __DIR__ . '/../libs/RecentAlerts.php';
 require_once __DIR__ . '/../libs/AlarmEvent.php';
 
-use BlueIris\DataMessage;
-use BlueIris\TlsTrust;
-use BlueIris\RecentAlerts;
 use BlueIris\AlarmEvent;
+use BlueIris\DataMessage;
+use BlueIris\RecentAlerts;
+use BlueIris\TlsTrust;
 
 class BlueIrisGateway extends IPSModule
 {
@@ -71,57 +71,6 @@ class BlueIrisGateway extends IPSModule
             }
         }
         return json_encode($form, JSON_THROW_ON_ERROR);
-    }
-
-    private function ConfigureAlarmWebhookScript(): void
-    {
-        $script = <<<'PHP'
-            <?php
-            if (($_IPS['SENDER'] ?? '') !== 'WebHook') {
-                return;
-            }
-            header('Cache-Control: no-store');
-            $method = $_SERVER['REQUEST_METHOD'] ?? '';
-            $body = file_get_contents('php://input', false, null, 0, BODY_LIMIT);
-            if ($body === false) {
-                http_response_code(400);
-                return;
-            }
-            $encoded = base64_encode($body);
-            $signature = hash_hmac('sha256', $method . "\n" . $encoded, $_SERVER['HTTP_X_BLUEIRIS_EVENT_TOKEN'] ?? '');
-            $status = BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']), $method, $signature, $encoded);
-            if ($status === 405) {
-                header('Allow: POST');
-            }
-            http_response_code($status);
-            PHP;
-        $script = str_replace('BODY_LIMIT', (string) (AlarmEvent::MAX_BODY_BYTES + 1), $script);
-
-        $id = @IPS_GetObjectIDByIdent('AlarmWebhook', $this->InstanceID);
-        if ($id === false) {
-            $this->RegisterScript('AlarmWebhook', $this->Translate('Blue Iris alarm webhook'), $script, 0);
-            return;
-        }
-        if (!IPS_ScriptExists($id)) {
-            return;
-        }
-
-        // Replace only the previously generated script and keep the registered hook target ID.
-        $legacy = <<<'PHP'
-            <?php
-            if (($_IPS['SENDER'] ?? '') === 'WebHook') {
-                BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
-            }
-            PHP;
-        if (str_replace("\r\n", "\n", trim((string) IPS_GetScriptContent($id))) === $legacy) {
-            IPS_SetScriptContent($id, $script);
-        }
-    }
-
-    private function GetAlarmWebhookToken(): string
-    {
-        $token = $this->ReadPropertyString('AlarmWebhookToken');
-        return preg_match('/^[A-Za-z0-9_-]{32,128}$/D', $token) === 1 ? $token : '';
     }
 
     public function ProcessAlarmWebhook(string $method = '', string $signature = '', string $encodedBody = ''): int
@@ -418,6 +367,57 @@ class BlueIrisGateway extends IPSModule
         }
     }
 
+    private function ConfigureAlarmWebhookScript(): void
+    {
+        $script = <<<'PHP'
+            <?php
+            if (($_IPS['SENDER'] ?? '') !== 'WebHook') {
+                return;
+            }
+            header('Cache-Control: no-store');
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            $body = file_get_contents('php://input', false, null, 0, BODY_LIMIT);
+            if ($body === false) {
+                http_response_code(400);
+                return;
+            }
+            $encoded = base64_encode($body);
+            $signature = hash_hmac('sha256', $method . "\n" . $encoded, $_SERVER['HTTP_X_BLUEIRIS_EVENT_TOKEN'] ?? '');
+            $status = BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']), $method, $signature, $encoded);
+            if ($status === 405) {
+                header('Allow: POST');
+            }
+            http_response_code($status);
+            PHP;
+        $script = str_replace('BODY_LIMIT', (string) (AlarmEvent::MAX_BODY_BYTES + 1), $script);
+
+        $id = @IPS_GetObjectIDByIdent('AlarmWebhook', $this->InstanceID);
+        if ($id === false) {
+            $this->RegisterScript('AlarmWebhook', $this->Translate('Blue Iris alarm webhook'), $script, 0);
+            return;
+        }
+        if (!IPS_ScriptExists($id)) {
+            return;
+        }
+
+        // Replace only the previously generated script and keep the registered hook target ID.
+        $legacy = <<<'PHP'
+            <?php
+            if (($_IPS['SENDER'] ?? '') === 'WebHook') {
+                BlueIrisGateway_ProcessAlarmWebhook(IPS_GetParent($_IPS['SELF']));
+            }
+            PHP;
+        if (str_replace("\r\n", "\n", trim((string) IPS_GetScriptContent($id))) === $legacy) {
+            IPS_SetScriptContent($id, $script);
+        }
+    }
+
+    private function GetAlarmWebhookToken(): string
+    {
+        $token = $this->ReadPropertyString('AlarmWebhookToken');
+        return preg_match('/^[A-Za-z0-9_-]{32,128}$/D', $token) === 1 ? $token : '';
+    }
+
     private function ReadSystemStatus(string $session): ?array
     {
         $body = $this->Request('status', [], $session)['body'] ?? null;
@@ -455,8 +455,7 @@ class BlueIrisGateway extends IPSModule
                 return $failed;
             }
             $target = $mode === 0 ? (int) $active : ($profile ?? (int) $active);
-            $matches = static fn (array $state): bool =>
-                in_array($state['lock'] ?? null, [$mode, (string) $mode], true)
+            $matches = static fn (array $state): bool => in_array($state['lock'] ?? null, [$mode, (string) $mode], true)
                 && ($mode === 0 || in_array($state['profile'] ?? null, [$target, (string) $target], true));
             $profileKeys = array_flip(['profile', 'lock', 'profileNames', 'profileSampleTime']);
             if ($matches($before)) {
@@ -474,9 +473,9 @@ class BlueIrisGateway extends IPSModule
             $timeout = max(1, $this->ReadPropertyInteger('Timeout'));
             curl_setopt_array($curl, [
                 CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_COOKIE => 'PHPSESSID=' . $session,
+                CURLOPT_COOKIE         => 'PHPSESSID=' . $session,
                 CURLOPT_CONNECTTIMEOUT => $timeout,
-                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_TIMEOUT        => $timeout,
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2
@@ -622,14 +621,15 @@ class BlueIrisGateway extends IPSModule
         }
         $image = '';
         curl_setopt_array($curl, [
-            CURLOPT_COOKIE => 'PHPSESSID=' . $session,
+            CURLOPT_COOKIE            => 'PHPSESSID=' . $session,
             CURLOPT_CONNECTTIMEOUT_MS => $timeout,
-            CURLOPT_TIMEOUT_MS => $timeout,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_HTTPHEADER => ['Accept: image/jpeg'],
-            CURLOPT_WRITEFUNCTION => static function ($handle, string $part) use (&$image, $maxBytes): int {
+            CURLOPT_TIMEOUT_MS        => $timeout,
+            CURLOPT_FOLLOWLOCATION    => false,
+            CURLOPT_SSL_VERIFYPEER    => true,
+            CURLOPT_SSL_VERIFYHOST    => 2,
+            CURLOPT_HTTPHEADER        => ['Accept: image/jpeg'],
+            CURLOPT_WRITEFUNCTION     => static function ($handle, string $part) use (&$image, $maxBytes): int
+            {
                 if (strlen($image) + strlen($part) > $maxBytes) {
                     return 0;
                 }
@@ -738,7 +738,7 @@ class BlueIrisGateway extends IPSModule
             : null;
         $manual = $camera['isManRec'] ?? null;
         return [
-            'pause' => $pause,
+            'pause'    => $pause,
             'isPaused' => $pause === null ? null : $pause !== 0,
             'isManRec' => in_array($manual, [true, false, 0, 1, '0', '1'], true) ? (bool) $manual : null
         ];

@@ -76,9 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && str_starts_with($_SERVER['REQUEST_UR
     $fixtureImage = snapshotFixtureImage($_SERVER['REQUEST_URI'] . ' frame ' . ($profileState['snapshotFrame'] ?? 1));
     header('Content-Type: image/jpeg');
     echo match ($profileState['snapshotResponse'] ?? '') {
-        'html' => '<html>Fixture login</html>',
+        'html'      => '<html>Fixture login</html>',
         'truncated' => substr($fixtureImage, 0, -2),
-        default => $fixtureImage
+        default     => $fixtureImage
     };
     return;
 }
@@ -128,7 +128,7 @@ if ($command === 'login') {
             $cameraState = $profileState['camera'] ?? [];
             $pause = $cameraState['pause'] ?? 0;
             $front = ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true,
-                'admin' => $profileState['admin'] ?? true, 'pause' => $pause, 'isPaused' => $pause !== 0, 'isManRec' => $cameraState['isManRec'] ?? false];
+                'admin'             => $profileState['admin'] ?? true, 'pause' => $pause, 'isPaused' => $pause !== 0, 'isManRec' => $cameraState['isManRec'] ?? false];
             $response = $success + ['data' => [
                 $front,
                 $front,
@@ -137,7 +137,7 @@ if ($command === 'login') {
                 ['optionValue' => 'Other', 'optionDisplay' => 'Garage', 'isEnabled' => false, 'isNoSignal' => true],
                 ['optionValue' => 'index', 'optionDisplay' => '+All cameras', 'isNoSignal' => true],
                 ['optionValue' => 'Overview', 'optionDisplay' => 'Overview', 'group' => ['Front.1'], 'isNoSignal' => true,
-                    'admin' => true, 'pause' => 0, 'isManRec' => false]
+                    'admin'    => true, 'pause' => 0, 'isManRec' => false]
             ]];
             break;
         case 'status':
@@ -212,6 +212,7 @@ if ($command === 'login') {
             }
             // The legacy CamConfig method exposes the response data unchanged.
             // Fall through to the generic fixture response.
+            // No break. Add additional comment above this line if intentional
         case 'sysconfig':
             unset($request['cmd'], $request['session']);
             $response = $success + ['data' => $request];

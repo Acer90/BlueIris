@@ -1,10 +1,9 @@
 {
-  "translations": {
-    "de": {
-	  	"Cameras": "Kameras",
-		"Short Name": "Kürzel",
-		"Status OK!": "Status OK!"
+    "translations": {
+        "de": {
+            "Cameras": "Kameras",
+            "Short Name": "Kürzel",
+            "Status OK!": "Status OK!"
+        }
     }
-  }
 }
-

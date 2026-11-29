@@ -1,12 +1,12 @@
-{  
-	"id": "{FB2F6C69-06EC-0BAF-E4FF-6B542508086D}",  
-	"author": "Swen Babenschneider",  
-	"name": "BlueIris Module",  
-	"url": "https://github.com/Burki24/BlueIris",
-	"compatibility": {
-		"version": "9.0"
-	},
-	"version": "3.0.0.0",
-	"build": 7,
-	"date": 1795938392
+{
+    "id": "{FB2F6C69-06EC-0BAF-E4FF-6B542508086D}",
+    "author": "Swen Babenschneider",
+    "name": "BlueIris Module",
+    "url": "https://github.com/Burki24/BlueIris",
+    "compatibility": {
+        "version": "9.0"
+    },
+    "version": "3.0.0.0",
+    "build": 7,
+    "date": 1795938392
 }

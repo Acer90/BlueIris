@@ -29,7 +29,7 @@ function checkOpenHomeAlarmIntegration(string $gatewayModule, string $cameraModu
     IPS_SetProperty($receiver, 'Partitions', '[{"Enabled":true,"ID":"main","Name":"House"},{"Enabled":true,"ID":"outside","Name":"Outside"}]');
     IPS_SetProperty($receiver, 'ExternalAlarmEventApiEnabled', true);
     IPS_SetProperty($receiver, 'ExternalAlarmEventSources', json_encode([[
-        'Enabled' => true, 'SourceID' => $source, 'Name' => 'Integration camera',
+        'Enabled'     => true, 'SourceID' => $source, 'Name' => 'Integration camera',
         'PartitionID' => 'outside', 'ArmHome' => false, 'ArmAway' => true, 'ArmNight' => false
     ]], JSON_THROW_ON_ERROR));
     IPS_ApplyChanges($receiver);
@@ -53,7 +53,8 @@ function checkOpenHomeAlarmIntegration(string $gatewayModule, string $cameraModu
     IPS_SetProperty($camera, 'OpenHomeAlarmSourceID', $source);
     IPS_ApplyChanges($camera);
 
-    $post = static function (string $id, int $timestamp) use ($gateway, $token): int {
+    $post = static function (string $id, int $timestamp) use ($gateway, $token): int
+    {
         $body = $id . '|' . gmdate('Y-m-d\TH:i:s\Z', $timestamp) . '|Integration.Camera|MOTION_A|person:92%';
         $encoded = base64_encode($body);
         return BlueIrisGateway_ProcessAlarmWebhook($gateway, 'POST', hash_hmac('sha256', "POST\n" . $encoded, $token), $encoded);

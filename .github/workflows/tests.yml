@@ -28,3 +28,4 @@ jobs:
           php-extensions: curl
           setup-python: 'false'
           init-submodules: 'false'
+          test-command: php tests/validate_structure.php && php tests/run.php

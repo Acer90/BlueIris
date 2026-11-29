@@ -55,8 +55,12 @@ namespace {
             file_put_contents($config, $pem . $privateKey);
 
             $discard = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
-            $fixture = proc_open([PHP_BINARY, __DIR__ . '/blue-iris-fixture.php', $config],
-                [0 => ['file', $discard, 'r'], 1 => ['pipe', 'w'], 2 => ['file', $discard, 'a']], $pipes, __DIR__);
+            $fixture = proc_open(
+                [PHP_BINARY, __DIR__ . '/blue-iris-fixture.php', $config],
+                [0 => ['file', $discard, 'r'], 1 => ['pipe', 'w'], 2 => ['file', $discard, 'a']],
+                $pipes,
+                __DIR__
+            );
             check(true, is_resource($fixture), 'TLS fixture starts');
             $stream = $pipes[1];
             stream_set_timeout($stream, 5);
@@ -66,7 +70,7 @@ namespace {
 
             $gateway = IPS_CreateInstance($gatewayModule);
             foreach (['IPAddress' => '127.0.0.1', 'Port' => $port, 'Protocol' => 'https', 'TlsCertificate' => $pem,
-                      'Username' => 'viewer@example.invalid', 'Password' => 'fixture / pass'] as $name => $setting) {
+                'Username'        => 'viewer@example.invalid', 'Password' => 'fixture / pass'] as $name => $setting) {
                 IPS_SetProperty($gateway, $name, $setting);
             }
             IPS_ApplyChanges($gateway);
@@ -124,8 +128,11 @@ namespace {
             check(true, $createdMjpeg !== false, 'Creating stream media completes an existing RTSPS-only setup');
             check($existingNative, mediaID($nativeOnly), 'Completing the media set retains the native media ID');
             check($configuredNativeURL, BlueIris\IPS_GetMedia($existingNative)['MediaFile'], 'Completing the media set retains the configured native address');
-            check('https://' . $host . '/mjpg/Cam%20One/video.mjpg?user=viewer%40example.invalid&pw=fixture%20%2F%20pass',
-                BlueIris\IPS_GetMedia($createdMjpeg)['MediaFile'], 'The added MJPEG medium uses the configured HTTPS gateway');
+            check(
+                'https://' . $host . '/mjpg/Cam%20One/video.mjpg?user=viewer%40example.invalid&pw=fixture%20%2F%20pass',
+                BlueIris\IPS_GetMedia($createdMjpeg)['MediaFile'],
+                'The added MJPEG medium uses the configured HTTPS gateway'
+            );
             SymconBlueIrisCam_CreateMediaFile($nativeOnly);
             check($createdMjpeg, IPS_GetObjectIDByIdent('MJPEG', $nativeOnly), 'Creating again retains the added media ID');
 
@@ -155,8 +162,11 @@ namespace {
             IPS_ApplyChanges($gateway);
             check(true, SymconBlueIrisCam_UpdateMediaFile($camera), 'An HTTP gateway still updates the dedicated MJPEG address');
             check($cycleNative, BlueIris\IPS_GetMedia($native)['MediaFile'], 'An HTTP gateway preserves the existing RTSPS address');
-            check('http://' . $host . '/mjpg/@index/video.mjpg?h=480&user=viewer%40example.invalid&pw=fixture%20%2F%20pass',
-                BlueIris\IPS_GetMedia($mjpeg)['MediaFile'], 'HTTP mode retains the configured query credentials');
+            check(
+                'http://' . $host . '/mjpg/@index/video.mjpg?h=480&user=viewer%40example.invalid&pw=fixture%20%2F%20pass',
+                BlueIris\IPS_GetMedia($mjpeg)['MediaFile'],
+                'HTTP mode retains the configured query credentials'
+            );
 
             foreach (['Protocol' => 'https', 'Username' => 'fixture-user', 'Password' => 'fixture-password'] as $name => $setting) {
                 IPS_SetProperty($gateway, $name, $setting);

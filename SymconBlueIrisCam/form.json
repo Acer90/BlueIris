@@ -1,32 +1,93 @@
 {
-    "elements":
-    [
-        { "type": "ValidationTextBox", "name": "ShortName", "caption": "Short Name" },
-        { "type": "CheckBox", "name": "PTZ", "caption": "Use PTZ"},
-        { "type": "CheckBox", "name": "showFPS", "caption": "Show FPS"},
-        { "type": "CheckBox", "name": "ShowRecentAlerts", "caption": "Show recent alerts" },
-        { "type": "CheckBox", "name": "EnableAlarmEvents", "caption": "Enable alarm events for automations" },
-        { "type": "CheckBox", "name": "EnableCameraControl", "caption": "Enable additional camera controls" },
+    "elements": [
+        {
+            "type": "ValidationTextBox",
+            "name": "ShortName",
+            "caption": "Short Name"
+        },
+        {
+            "type": "CheckBox",
+            "name": "PTZ",
+            "caption": "Use PTZ"
+        },
+        {
+            "type": "CheckBox",
+            "name": "showFPS",
+            "caption": "Show FPS"
+        },
+        {
+            "type": "CheckBox",
+            "name": "ShowRecentAlerts",
+            "caption": "Show recent alerts"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableAlarmEvents",
+            "caption": "Enable alarm events for automations"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableCameraControl",
+            "caption": "Enable additional camera controls"
+        },
         {
             "type": "ExpansionPanel",
             "caption": "OpenHomeAlarm (optional)",
             "items": [
-                { "type": "CheckBox", "name": "OpenHomeAlarmEnabled", "caption": "Forward camera alarms to OpenHomeAlarm" },
-                { "type": "SelectInstance", "name": "OpenHomeAlarmInstance", "caption": "OpenHomeAlarm instance", "validModules": ["{763D545E-C8B3-A3E2-130A-006A10D6181F}"] },
-                { "type": "ValidationTextBox", "name": "OpenHomeAlarmSourceID", "caption": "OpenHomeAlarm source ID", "validate": "^$|^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }
+                {
+                    "type": "CheckBox",
+                    "name": "OpenHomeAlarmEnabled",
+                    "caption": "Forward camera alarms to OpenHomeAlarm"
+                },
+                {
+                    "type": "SelectInstance",
+                    "name": "OpenHomeAlarmInstance",
+                    "caption": "OpenHomeAlarm instance",
+                    "validModules": [
+                        "{763D545E-C8B3-A3E2-130A-006A10D6181F}"
+                    ]
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "OpenHomeAlarmSourceID",
+                    "caption": "OpenHomeAlarm source ID",
+                    "validate": "^$|^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                }
             ]
         },
-        { "type": "CheckBox", "name": "Debug", "caption": "Debug"}
+        {
+            "type": "CheckBox",
+            "name": "Debug",
+            "caption": "Debug"
+        }
     ],
-    "actions":
-    [
-        { "type": "Button", "label": "Create Stream Media File", "onClick": "SymconBlueIrisCam_CreateMediaFile($id);" },
-        { "type": "Button", "label": "Update Stream URL", "onClick": "if (!SymconBlueIrisCam_UpdateMediaFile($id)) { echo IPS_Translate($id, 'Could not update the stream URL.'); }" },
-        { "type": "Button", "label": "Fetch snapshot", "onClick": "if (!SymconBlueIrisCam_RefreshSnapshot($id)) { echo IPS_Translate($id, 'Could not fetch or save the snapshot.'); }" },
-        { "type": "Button", "label": "Check OpenHomeAlarm connection", "onClick": "echo SymconBlueIrisCam_CheckOpenHomeAlarmConnection($id);" }
+    "actions": [
+        {
+            "type": "Button",
+            "label": "Create Stream Media File",
+            "onClick": "SymconBlueIrisCam_CreateMediaFile($id);"
+        },
+        {
+            "type": "Button",
+            "label": "Update Stream URL",
+            "onClick": "if (!SymconBlueIrisCam_UpdateMediaFile($id)) { echo IPS_Translate($id, 'Could not update the stream URL.'); }"
+        },
+        {
+            "type": "Button",
+            "label": "Fetch snapshot",
+            "onClick": "if (!SymconBlueIrisCam_RefreshSnapshot($id)) { echo IPS_Translate($id, 'Could not fetch or save the snapshot.'); }"
+        },
+        {
+            "type": "Button",
+            "label": "Check OpenHomeAlarm connection",
+            "onClick": "echo SymconBlueIrisCam_CheckOpenHomeAlarmConnection($id);"
+        }
     ],
-    "status":
-    [
-        { "code": 102, "icon": "active", "caption": "Status OK" }
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Status OK"
+        }
     ]
 }

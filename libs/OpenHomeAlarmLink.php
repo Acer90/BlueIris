@@ -51,7 +51,7 @@ final class OpenHomeAlarmLink
 
         try {
             $event = ['ApiVersion' => self::API_VERSION, 'EventID' => $eventID, 'SourceID' => $source,
-                'EventType' => 'alarm', 'OccurredAt' => $occurredAt];
+                'EventType'        => 'alarm', 'OccurredAt' => $occurredAt];
             $reply = @OHA_TriggerExternalAlarmEvent($target, json_encode($event, JSON_THROW_ON_ERROR));
             $result = is_string($reply) ? json_decode($reply, true) : null;
             if (($result['ApiVersion'] ?? null) === self::API_VERSION) {

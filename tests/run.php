@@ -226,7 +226,8 @@ try {
     check(false, @IPS_GetObjectIDByIdent('AlertEvent', $camera), 'Alarm events are opt-in per camera');
     $alarmBody = '@7001|2026-09-16T18:10:12.345+02:00|Front.1|MOTION_A|person:92%';
     $alarmToken = str_repeat('fixture-', 5);
-    $deliverAlarm = static function (string $method, string $body, string $token) use ($gateway): int {
+    $deliverAlarm = static function (string $method, string $body, string $token) use ($gateway): int
+    {
         $encoded = base64_encode($body);
         $signature = hash_hmac('sha256', $method . "\n" . $encoded, $token);
         return BlueIrisGateway_ProcessAlarmWebhook($gateway, $method, $signature, $encoded);
@@ -264,7 +265,7 @@ try {
     check(204, $postAlarm($alarmBody), 'An authenticated alarm reaches its configured camera');
     $expectedTime = (new DateTimeImmutable('2026-09-16T16:10:12Z'))->getTimestamp();
     check([
-        'id' => '@7001', 'timestamp' => $expectedTime, 'time' => '2026-09-16T16:10:12.345000Z',
+        'id'     => '@7001', 'timestamp' => $expectedTime, 'time' => '2026-09-16T16:10:12.345000Z',
         'camera' => 'Front.1', 'trigger' => 'MOTION_A', 'aiResult' => 'person:92%'
     ], json_decode(GetValue($alarmEventID), true), 'Automation value includes all fields from the same alarm');
     check($expectedTime, value($camera, 'AlertEventTime'), 'Symcon stores the Unix timestamp');
@@ -381,6 +382,10 @@ try {
 
     check(['camera' => 'Front.1', 'enable' => false], json_decode($cameraInterface->CamConfig(null, false), true), 'Camera config keeps optional false values');
     check('success', SymconBlueIrisCam_PTZ($camera, 1, 1), 'PTZ passes the up/down option');
+    IPS_SetProperty($camera, 'PTZ', true);
+    IPS_ApplyChanges($camera);
+    $cameraInterface->RequestAction('PTZPreset', '102');
+    check(102, value($camera, 'PTZPreset'), 'The legacy PTZ action accepts a numeric string');
     check('success', SymconBlueIrisCam_Trigger($camera), 'Recording trigger response is preserved');
     check(3, json_decode($systemInterface->Status(null, 3), true)['profile'], 'System status command forwards the requested profile');
     check(false, json_decode($systemInterface->SysConfig(false), true)['archive'], 'System config forwards optional false values');
@@ -589,7 +594,7 @@ PEM;
     $cameraActions = array_column($cameraForm['actions'], 'onClick', 'label');
     foreach ([
         'Update Stream URL' => ['Could not update the stream URL.', 'Die Stream-Adresse konnte nicht aktualisiert werden.'],
-        'Fetch snapshot' => ['Could not fetch or save the snapshot.', 'Das Standbild konnte nicht abgerufen oder gespeichert werden.']
+        'Fetch snapshot'    => ['Could not fetch or save the snapshot.', 'Das Standbild konnte nicht abgerufen oder gespeichert werden.']
     ] as $label => [$message, $translation]) {
         check(true, str_contains($cameraActions[$label], "IPS_Translate(\$id, '$message')"), "$label translates its error in the camera instance");
         check($translation, $cameraLocale['translations']['de'][$message], "$label has a German translation for its English message");

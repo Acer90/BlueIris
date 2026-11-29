@@ -1,21 +1,59 @@
 {
-    "elements":
-    [
-        { "type": "CheckBox", "name": "GetClips", "caption": "Get Clips"},
-        { "type": "CheckBox", "name": "GetAlerts", "caption": "Get Alerts"},
-        { "type": "CheckBox", "name": "GetLog", "caption": "Get Log"},
-        { "type": "CheckBox", "name": "EnableProfileControl", "caption": "Enable profile control" },
-        { "type": "IntervalBox", "name": "Interval", "caption": "Sec." }
+    "elements": [
+        {
+            "type": "CheckBox",
+            "name": "GetClips",
+            "caption": "Get Clips"
+        },
+        {
+            "type": "CheckBox",
+            "name": "GetAlerts",
+            "caption": "Get Alerts"
+        },
+        {
+            "type": "CheckBox",
+            "name": "GetLog",
+            "caption": "Get Log"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableProfileControl",
+            "caption": "Enable profile control"
+        },
+        {
+            "type": "IntervalBox",
+            "name": "Interval",
+            "caption": "Sec."
+        }
     ],
-    "actions":
-    [
-        { "type": "Select", "name": "TargetProfile", "caption": "Blue Iris profile", "options": [] },
-        { "type": "Button", "caption": "Switch temporarily", "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 2, $TargetProfile ?? -2)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }" },
-        { "type": "Button", "caption": "Hold selected profile", "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 1, $TargetProfile ?? -2)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }" },
-        { "type": "Button", "caption": "Resume schedule", "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 0, -1)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }" }
+    "actions": [
+        {
+            "type": "Select",
+            "name": "TargetProfile",
+            "caption": "Blue Iris profile",
+            "options": []
+        },
+        {
+            "type": "Button",
+            "caption": "Switch temporarily",
+            "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 2, $TargetProfile ?? -2)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }"
+        },
+        {
+            "type": "Button",
+            "caption": "Hold selected profile",
+            "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 1, $TargetProfile ?? -2)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }"
+        },
+        {
+            "type": "Button",
+            "caption": "Resume schedule",
+            "onClick": "if (!SymconBlueIrisSystem_SetProfileMode($id, 0, -1)) { echo IPS_Translate($id, 'Profile change could not be confirmed.'); }"
+        }
     ],
-    "status":
-    [
-        { "code": 102, "icon": "active", "caption": "Status OK!" }
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Status OK!"
+        }
     ]
 }

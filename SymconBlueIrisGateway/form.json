@@ -1,24 +1,65 @@
 {
-    "elements":
-    [
-        { "type": "ValidationTextBox", "name": "IPAddress", "caption": "IP-Address" },
+    "elements": [
+        {
+            "type": "ValidationTextBox",
+            "name": "IPAddress",
+            "caption": "IP-Address"
+        },
         {
             "type": "Select",
             "name": "Protocol",
             "caption": "Protocol",
             "options": [
-                { "caption": "HTTP", "value": "http" },
-                { "caption": "HTTPS", "value": "https" }
+                {
+                    "caption": "HTTP",
+                    "value": "http"
+                },
+                {
+                    "caption": "HTTPS",
+                    "value": "https"
+                }
             ]
         },
-        { "type": "NumberSpinner", "name": "Port", "caption": "Port" },
-        { "type": "NumberSpinner", "name": "Timeout", "caption": "Timeout"},
-        { "type": "IntervalBox", "name": "Interval", "caption": "Sec." },
-        { "type": "ValidationTextBox", "name": "Username", "caption": "Username" },
-        { "type": "PasswordTextBox", "name": "Password", "caption": "Password"},
-        { "type": "PasswordTextBox", "name": "AlarmWebhookToken", "caption": "Alarm webhook token (optional)" },
-        { "type": "CheckBox", "name": "Debug", "caption": "Debug" },
-        { "type": "Label", "name": "TlsCertificateStatus", "caption": "HTTPS uses the Symcon trust store" },
+        {
+            "type": "NumberSpinner",
+            "name": "Port",
+            "caption": "Port"
+        },
+        {
+            "type": "NumberSpinner",
+            "name": "Timeout",
+            "caption": "Timeout"
+        },
+        {
+            "type": "IntervalBox",
+            "name": "Interval",
+            "caption": "Sec."
+        },
+        {
+            "type": "ValidationTextBox",
+            "name": "Username",
+            "caption": "Username"
+        },
+        {
+            "type": "PasswordTextBox",
+            "name": "Password",
+            "caption": "Password"
+        },
+        {
+            "type": "PasswordTextBox",
+            "name": "AlarmWebhookToken",
+            "caption": "Alarm webhook token (optional)"
+        },
+        {
+            "type": "CheckBox",
+            "name": "Debug",
+            "caption": "Debug"
+        },
+        {
+            "type": "Label",
+            "name": "TlsCertificateStatus",
+            "caption": "HTTPS uses the Symcon trust store"
+        },
         {
             "type": "ExpansionPanel",
             "caption": "Edit PEM manually",
@@ -35,33 +76,78 @@
             ]
         }
     ],
-    "actions":
-    [
-        { "type": "Button", "label": "Sync Data", "onClick": "BlueIrisGateway_SyncData($id);" },
+    "actions": [
+        {
+            "type": "Button",
+            "label": "Sync Data",
+            "onClick": "BlueIrisGateway_SyncData($id);"
+        },
         {
             "type": "PopupButton",
             "caption": "Import HTTPS certificate",
             "popup": {
                 "caption": "Import HTTPS certificate",
                 "items": [
-                    { "type": "Label", "caption": "Choose a public PEM certificate. Import replaces the certificate for this gateway." },
-                    { "type": "SelectFile", "name": "TlsCertificateFile", "caption": "PEM certificate file", "extensions": ".pem,.crt,.cer" }
+                    {
+                        "type": "Label",
+                        "caption": "Choose a public PEM certificate. Import replaces the certificate for this gateway."
+                    },
+                    {
+                        "type": "SelectFile",
+                        "name": "TlsCertificateFile",
+                        "caption": "PEM certificate file",
+                        "extensions": ".pem,.crt,.cer"
+                    }
                 ],
                 "buttons": [
-                    { "caption": "Import", "onClick": "echo BlueIrisGateway_ImportTlsCertificate($id, $TlsCertificateFile ?? '');" }
+                    {
+                        "caption": "Import",
+                        "onClick": "echo BlueIrisGateway_ImportTlsCertificate($id, $TlsCertificateFile ?? '');"
+                    }
                 ]
             }
         }
     ],
-    "status":
-    [
-        { "code": 102, "icon": "active", "caption": "Connection Success!" },
-        { "code": 104, "icon": "inactive", "caption": "Enter the Blue Iris host and username" },
-        { "code": 106, "icon": "standby", "caption": "Waiting for a successful Blue Iris login" },
-        { "code": 201, "icon": "error", "caption": "Error Invalid parameter" },
-        { "code": 203, "icon": "error", "caption": "Internal Error!" },
-        { "code": 204, "icon": "error", "caption": "Timeout!" },
-        { "code": 205, "icon": "error", "caption": "Wrong Login!" },
-        { "code": 206, "icon": "error", "caption": "HTTPS or certificate error" }
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Connection Success!"
+        },
+        {
+            "code": 104,
+            "icon": "inactive",
+            "caption": "Enter the Blue Iris host and username"
+        },
+        {
+            "code": 106,
+            "icon": "standby",
+            "caption": "Waiting for a successful Blue Iris login"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Error Invalid parameter"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Internal Error!"
+        },
+        {
+            "code": 204,
+            "icon": "error",
+            "caption": "Timeout!"
+        },
+        {
+            "code": 205,
+            "icon": "error",
+            "caption": "Wrong Login!"
+        },
+        {
+            "code": 206,
+            "icon": "error",
+            "caption": "HTTPS or certificate error"
+        }
     ]
 }

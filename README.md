@@ -3,6 +3,7 @@
 [![Symcon](https://img.shields.io/badge/Symcon-PHPModul-red.svg)](https://www.symcon.de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/)
 [![Symcon-Version](https://img.shields.io/badge/Symcon%20Version-9.0%2B-green.svg)](library.json)
 [![Lizenz](https://img.shields.io/badge/License-GPL--3.0-brightgreen.svg)](LICENSE)
+[![Check Style](https://github.com/Burki24/BlueIris/actions/workflows/style.yml/badge.svg?branch=dev)](https://github.com/Burki24/BlueIris/actions/workflows/style.yml?query=branch%3Adev)
 [![Tests](https://github.com/Burki24/BlueIris/actions/workflows/tests.yml/badge.svg?branch=dev)](https://github.com/Burki24/BlueIris/actions/workflows/tests.yml?query=branch%3Adev)
 [![Modulversion](https://img.shields.io/badge/Modul%20Version-3.0-blue.svg)](library.json)
 
