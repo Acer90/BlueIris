@@ -6,6 +6,7 @@
 		"Short Name": "Kürzel",
 		"Create Stream Media File": "Stream-Medien Datei erstellen",
         "Update Stream URL": "Stream-Adresse aktualisieren",
+        "Could not update the stream URL.": "Die Stream-Adresse konnte nicht aktualisiert werden.",
         "Snapshot": "Standbild",
         "Fetch snapshot": "Standbild abrufen",
         "Could not fetch or save the snapshot.": "Das Standbild konnte nicht abgerufen oder gespeichert werden.",

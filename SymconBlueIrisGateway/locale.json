@@ -26,6 +26,8 @@
         "Password": "Passwort",
         "Sync Data": "Daten Synchronisieren",
         "Connection Success!": "Verbindung erfolgreich",
+        "Enter the Blue Iris host and username": "Trage den Blue-Iris-Host und den Benutzernamen ein",
+        "Waiting for a successful Blue Iris login": "Warte auf eine erfolgreiche Anmeldung bei Blue Iris",
         "Error Invalid parameter": "Falsche Parameter gesetzt",
         "Internal Error!": "Interner Fehler! Bitte den über das Forum kontaktieren.",
         "Timeout!": "Timeout!",

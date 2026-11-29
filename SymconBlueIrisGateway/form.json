@@ -56,6 +56,8 @@
     "status":
     [
         { "code": 102, "icon": "active", "caption": "Connection Success!" },
+        { "code": 104, "icon": "inactive", "caption": "Enter the Blue Iris host and username" },
+        { "code": 106, "icon": "standby", "caption": "Waiting for a successful Blue Iris login" },
         { "code": 201, "icon": "error", "caption": "Error Invalid parameter" },
         { "code": 203, "icon": "error", "caption": "Internal Error!" },
         { "code": 204, "icon": "error", "caption": "Timeout!" },

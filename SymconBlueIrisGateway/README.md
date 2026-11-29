@@ -38,6 +38,8 @@ Dieses Modul dient zum Abrufen und Steuern der [Blue Iris Software](https://blue
 ## 4. Hinweise zur Verwendung
 Dieses Modul wird durch den Konfigurator automatisch angelegt.
 
+Trage die Adresse des Blue-Iris-Servers und den Benutzernamen ein. Das Gateway wartet nach **Übernehmen** auf die erste erfolgreiche Anmeldung. Mit **Daten synchronisieren** kannst du sie sofort anstoßen, auch bei deaktivierter automatischer Abfrage.
+
 Für HTTPS wähle **Protokoll** → **HTTPS** und trage den dafür in Blue Iris eingerichteten Port ein. Der in **IP-Adresse** eingetragene Hostname bzw. die IP-Adresse muss zum Zertifikat passen. Bei einer fehlgeschlagenen TLS- oder Zertifikatsprüfung zeigt das Gateway einen HTTPS-Fehler an.
 
 Für ein selbstsigniertes Serverzertifikat wähle **HTTPS-Zertifikat importieren**. Wähle die öffentliche Zertifikatsdatei im PEM-Format aus und bestätige mit **Importieren**. Für ein von einer privaten CA ausgestelltes Serverzertifikat importiere das öffentliche CA-Zertifikat. Der Dialog akzeptiert PEM-Dateien mit der Endung `.pem`, `.crt` oder `.cer` bis 64 KiB. Die PFX mit dem privaten Schlüssel bleibt auf dem Blue-Iris-Server.
@@ -110,7 +112,7 @@ Eigenschaften des 'Device' für Get/SetProperty-Befehle:
 
 | Eigenschaft |  Typ   | Standardwert  |                                                      Funktion                                                       |
 |:-----------:|:------:|:-------------:|:-------------------------------------------------------------------------------------------------------------------:|
-|  IPAddress  | string | 192.168.178.1 |                                         IP-Adresse des BlueIris Webservers                                          |
+|  IPAddress  | string | leer | IP-Adresse oder Hostname des Blue-Iris-Webservers |
 |  Protocol   | string |  `http`      |  `http` oder `https` für JSON-API und MJPEG                                                               |
 |  TlsCertificate | string | leer | Öffentliches PEM-Zertifikat für die HTTPS-Verbindungen des Moduls |
 |    Port     |  int   |      81       |                                            Port des BlueIris Webservers                                             |

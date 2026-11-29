@@ -17,6 +17,9 @@
 
 ## Fixes
 
+- Kameravariablen behalten ihre eingestellte Sichtbarkeit auch beim erneuten Übernehmen der Konfiguration.
+- Neue Gateways warten auf die Serveradresse und den Benutzernamen. Die Verbindung wird nach erfolgreicher Blue-Iris-Anmeldung als hergestellt angezeigt.
+- Fehlermeldungen beim Aktualisieren der Stream-Adresse und beim Abrufen eines Standbilds folgen der Sprache der Symcon-Konsole.
 - Der Alarm-WebHook übergibt die empfangenen Alarmdaten korrekt an das Gateway und liefert den HTTP-Status zurück. Bestehende Zuordnungen zum erzeugten WebHook-Skript bleiben erhalten.
 - Behebt veraltete PHP-Aufrufe und Parametersignaturen bei Verwendung von PHP 8.5.
 - Gateway und System halten beim Start das eingestellte Abfrageintervall ein. Das Gateway beendet hängende HTTP-Anfragen und erneuert abgelaufene Sitzungen.

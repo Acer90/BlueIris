@@ -21,7 +21,7 @@ class BlueIrisGateway extends IPSModule
     {
         parent::Create();
 
-        $this->RegisterPropertyString('IPAddress', '192.168.178.1');
+        $this->RegisterPropertyString('IPAddress', '');
         $this->RegisterPropertyInteger('Port', 81);
         $this->RegisterPropertyString('Protocol', 'http');
         $this->RegisterPropertyString('TlsCertificate', '');
@@ -52,7 +52,7 @@ class BlueIrisGateway extends IPSModule
             return;
         }
 
-        $this->SetStatus(102);
+        $this->SetStatus(106);
         $this->SetTimerInterval('SyncData', max(0, $this->ReadPropertyInteger('Interval')) * 1000);
     }
 
@@ -809,7 +809,11 @@ class BlueIrisGateway extends IPSModule
             return null;
         }
 
-        $host = $this->ReadPropertyString('IPAddress');
+        $host = trim($this->ReadPropertyString('IPAddress'));
+        if ($host === '' || trim($this->ReadPropertyString('Username')) === '') {
+            $this->SetStatus(104);
+            return null;
+        }
         if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
             $host = '[' . $host . ']';
         }

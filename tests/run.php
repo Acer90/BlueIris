@@ -115,10 +115,24 @@ try {
     $configuratorModule = '{3B880DC9-B669-B9A1-A08B-AFE7CF6D9BD9}';
     $gateway = IPS_CreateInstance($gatewayModule);
     $otherGateway = IPS_CreateInstance($gatewayModule);
+    $gatewayInterface = IPS\InstanceManager::getInstanceInterface($gateway);
+    $timer = new ReflectionMethod(IPSModule::class, 'GetTimerInterval');
+    check(104, IPS_GetInstance($gateway)['InstanceStatus'], 'A new gateway reports missing configuration');
+    check('', IPS_GetProperty($gateway, 'IPAddress'), 'A new gateway has no preset network destination');
+    check(0, $timer->invoke($gatewayInterface, 'SyncData'), 'An unconfigured gateway does not poll');
+    check('ERROR', BlueIrisGateway_Login($gateway), 'An unconfigured gateway cannot log in');
+    check(104, IPS_GetInstance($gateway)['InstanceStatus'], 'A manual login leaves the missing-configuration status in place');
+    IPS_SetProperty($gateway, 'IPAddress', '127.0.0.1');
+    IPS_SetProperty($gateway, 'Port', $port);
+    IPS_SetProperty($gateway, 'Username', '');
+    IPS_ApplyChanges($gateway);
+    check(104, IPS_GetInstance($gateway)['InstanceStatus'], 'A host alone does not configure the gateway without a username');
+    check(0, $timer->invoke($gatewayInterface, 'SyncData'), 'A gateway without a username does not poll');
     foreach (['IPAddress' => '127.0.0.1', 'Port' => $port, 'Timeout' => 1, 'Username' => 'fixture-user', 'Password' => 'fixture-password', 'Debug' => true] as $name => $setting) {
         IPS_SetProperty($gateway, $name, $setting);
     }
     IPS_ApplyChanges($gateway);
+    check(106, IPS_GetInstance($gateway)['InstanceStatus'], 'Applying valid settings does not report an established connection');
 
     $camera = IPS_CreateInstance($cameraModule);
     IPS_SetProperty($camera, 'ShortName', 'Front.1');
@@ -137,9 +151,7 @@ try {
     IPS_DisconnectInstance($otherConfigurator);
     IPS_ConnectInstance($otherConfigurator, $otherGateway);
 
-    $gatewayInterface = IPS\InstanceManager::getInstanceInterface($gateway);
     $systemInterface = IPS\InstanceManager::getInstanceInterface($system);
-    $timer = new ReflectionMethod(IPSModule::class, 'GetTimerInterval');
     check(10000, $timer->invoke($gatewayInterface, 'SyncData'), 'Gateway timer uses milliseconds');
     check(0, $timer->invoke($systemInterface, 'SyncData'), 'System timer is disabled by default');
     IPS_SetProperty($system, 'GetClips', true);
@@ -153,6 +165,7 @@ try {
     $healthPollStart = time();
     BlueIrisGateway_SyncData($gateway);
     check(true, value($camera, 'isRecording'), 'Matching camera is updated and the camera with a longer name is ignored');
+    check(102, IPS_GetInstance($gateway)['InstanceStatus'], 'A successful authenticated poll reports an established connection');
     check(false, value($otherCamera, 'isRecording'), 'Camera on the other gateway is untouched');
     check(36, value($system, 'CPU'), 'System status arrives through the gateway');
     check(64.0, value($system, 'Mem'), 'RAM bytes are converted to MiB');
@@ -338,7 +351,7 @@ try {
     IPS_SetProperty($camera, 'EnableCameraControl', false);
     IPS_ApplyChanges($camera);
     check(0, IPS_GetVariable($manualAction)['VariableAction'], 'Disabling camera controls removes the action');
-    check(true, IPS_GetObject($manualAction)['ObjectIsHidden'], 'Disabled camera control is hidden');
+    check(false, IPS_GetObject($manualAction)['ObjectIsHidden'], 'Disabling the action preserves the visible variable');
     IPS_SetProperty($camera, 'EnableCameraControl', true);
     IPS_ApplyChanges($camera);
     check($manualAction, IPS_GetObjectIDByIdent('isManRec', $camera), 'Re-enabling camera controls keeps the ID');
@@ -466,6 +479,7 @@ try {
 
     IPS_SetProperty($gateway, 'Password', 'fixture-incorrect');
     IPS_ApplyChanges($gateway);
+    check(106, IPS_GetInstance($gateway)['InstanceStatus'], 'A changed connection configuration awaits verification again');
     check('ERROR', BlueIrisGateway_Login($gateway), 'Wrong credentials return the legacy error value');
     check(205, IPS_GetInstance($gateway)['InstanceStatus'], 'Wrong credentials set the instance status');
     SetValue($healthTimeID, 100);
@@ -547,6 +561,39 @@ PEM;
     check(3, substr_count(value($camera, 'RecentAlerts'), '<article'), 'Repeated alerts in the combined list keep the per-camera limit');
 
     checkStreamMedia($gatewayModule, $cameraModule);
+
+    $visibilityCamera = IPS_CreateInstance($cameraModule);
+    foreach (['ShortName' => 'VisibilityFixture', 'EnableAlarmEvents' => true, 'OpenHomeAlarmEnabled' => true, 'EnableCameraControl' => true] as $name => $setting) {
+        IPS_SetProperty($visibilityCamera, $name, $setting);
+    }
+    IPS_ApplyChanges($visibilityCamera);
+    $cameraObjects = [];
+    foreach (['AlertEventTime', 'AlertEventCamera', 'AlertEventTrigger', 'AlertEventAIResult', 'AlertEvent', 'OpenHomeAlarmStatus', 'RefreshSnapshot', 'Pause15Minutes', 'isManRec'] as $index => $ident) {
+        $objectID = IPS_GetObjectIDByIdent($ident, $visibilityCamera);
+        $hidden = $index % 2 === 0;
+        IPS_SetHidden($objectID, $hidden);
+        $cameraObjects[$ident] = [$objectID, $hidden];
+    }
+    foreach (['VisibilityFixture', 'index', 'VisibilityFixture'] as $shortName) {
+        IPS_SetProperty($visibilityCamera, 'ShortName', $shortName);
+        IPS_ApplyChanges($visibilityCamera);
+        foreach ($cameraObjects as $ident => [$objectID, $hidden]) {
+            check($objectID, IPS_GetObjectIDByIdent($ident, $visibilityCamera), "$ident keeps its object ID across camera configuration changes");
+            check($hidden, IPS_GetObject($objectID)['ObjectIsHidden'], "$ident preserves the user's visibility setting");
+        }
+        check($shortName === 'index' ? 0 : $visibilityCamera, IPS_GetVariable($cameraObjects['RefreshSnapshot'][0])['VariableAction'], 'Snapshot action follows camera availability');
+    }
+
+    $cameraForm = json_decode(file_get_contents($root . '/SymconBlueIrisCam/form.json'), true, 512, JSON_THROW_ON_ERROR);
+    $cameraLocale = json_decode(file_get_contents($root . '/SymconBlueIrisCam/locale.json'), true, 512, JSON_THROW_ON_ERROR);
+    $cameraActions = array_column($cameraForm['actions'], 'onClick', 'label');
+    foreach ([
+        'Update Stream URL' => ['Could not update the stream URL.', 'Die Stream-Adresse konnte nicht aktualisiert werden.'],
+        'Fetch snapshot' => ['Could not fetch or save the snapshot.', 'Das Standbild konnte nicht abgerufen oder gespeichert werden.']
+    ] as $label => [$message, $translation]) {
+        check(true, str_contains($cameraActions[$label], "IPS_Translate(\$id, '$message')"), "$label translates its error in the camera instance");
+        check($translation, $cameraLocale['translations']['de'][$message], "$label has a German translation for its English message");
+    }
 
     $openHomeAlarmRepo = getenv('BLUEIRIS_OPENHOMEALARM_REPO');
     if (is_string($openHomeAlarmRepo) && $openHomeAlarmRepo !== '') {

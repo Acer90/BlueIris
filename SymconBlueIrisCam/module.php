@@ -217,20 +217,14 @@ use BlueIris\OpenHomeAlarmLink;
 
         private function ConfigureAlarmVariables(): void
         {
-            $enabled = $this->AlarmEventsEnabled();
-            if ($enabled) {
-                $this->RegisterVariableInteger('AlertEventTime', $this->Translate('Alarm time'), '~UnixTimestamp', 101);
-                $this->RegisterVariableString('AlertEventCamera', $this->Translate('Alarm camera'), '', 102);
-                $this->RegisterVariableString('AlertEventTrigger', $this->Translate('Alarm trigger'), '', 103);
-                $this->RegisterVariableString('AlertEventAIResult', $this->Translate('Alarm AI result'), '', 104);
-                $this->RegisterVariableString('AlertEvent', $this->Translate('Alarm event'), '', 105);
+            if (!$this->AlarmEventsEnabled()) {
+                return;
             }
-            foreach (['AlertEventTime', 'AlertEventCamera', 'AlertEventTrigger', 'AlertEventAIResult', 'AlertEvent'] as $ident) {
-                $id = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
-                if ($id !== false) {
-                    IPS_SetHidden($id, !$enabled);
-                }
-            }
+            $this->RegisterVariableInteger('AlertEventTime', $this->Translate('Alarm time'), '~UnixTimestamp', 101);
+            $this->RegisterVariableString('AlertEventCamera', $this->Translate('Alarm camera'), '', 102);
+            $this->RegisterVariableString('AlertEventTrigger', $this->Translate('Alarm trigger'), '', 103);
+            $this->RegisterVariableString('AlertEventAIResult', $this->Translate('Alarm AI result'), '', 104);
+            $this->RegisterVariableString('AlertEvent', $this->Translate('Alarm event'), '', 105);
         }
 
         private function PublishAlarmEvent(array $event, string $shortName): string
@@ -292,13 +286,8 @@ use BlueIris\OpenHomeAlarmLink;
 
         private function ConfigureOpenHomeAlarmStatus(): void
         {
-            $enabled = $this->ReadPropertyBoolean('OpenHomeAlarmEnabled') && $this->AlarmEventsEnabled();
-            if ($enabled) {
+            if ($this->ReadPropertyBoolean('OpenHomeAlarmEnabled') && $this->AlarmEventsEnabled()) {
                 $this->RegisterVariableString('OpenHomeAlarmStatus', $this->Translate('Last OpenHomeAlarm delivery'), '', 106);
-            }
-            $id = @IPS_GetObjectIDByIdent('OpenHomeAlarmStatus', $this->InstanceID);
-            if ($id !== false) {
-                IPS_SetHidden($id, !$enabled);
             }
         }
 
@@ -394,13 +383,8 @@ use BlueIris\OpenHomeAlarmLink;
                 }
                 $this->RegisterVariableInteger('RefreshSnapshot', $this->Translate('Snapshot'), $profile, 95);
                 $this->EnableAction('RefreshSnapshot');
-            }
-            $id = @IPS_GetObjectIDByIdent('RefreshSnapshot', $this->InstanceID);
-            if ($id !== false) {
-                if (!$available) {
-                    $this->DisableAction('RefreshSnapshot');
-                }
-                IPS_SetHidden($id, !$available);
+            } elseif (@IPS_GetObjectIDByIdent('RefreshSnapshot', $this->InstanceID) !== false) {
+                $this->DisableAction('RefreshSnapshot');
             }
         }
 
@@ -433,7 +417,6 @@ use BlueIris\OpenHomeAlarmLink;
                 } else {
                     $this->DisableAction($ident);
                 }
-                IPS_SetHidden($id, !$enabled);
             }
         }
 

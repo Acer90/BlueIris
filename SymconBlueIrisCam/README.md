@@ -51,6 +51,8 @@ Das Modul prüft die HTTPS-MJPEG-Adresse mit dem optionalen Gateway-PEM, bevor e
 
 ## 5. Einrichten im Modul
 
+Die Sichtbarkeit bereits angelegter Kameravariablen stellst du im Symcon-Objektbaum ein. Deaktivierte Funktionen behalten ihre Variablen und deren Sichtbarkeit. Die zugehörigen Schaltaktionen stehen nur bei aktivierter Funktion zur Verfügung.
+
 **Standbild abrufen** lädt ein JPEG von der Einzelkamera. Die Aktion ist in der Konfiguration der Kamera und in der Detailansicht der Kamerakachel verfügbar. Beim ersten erfolgreichen Abruf legt Symcon unter der Kamera das Bildmedium **Standbild** (`Snapshot`) an. Weitere Abrufe aktualisieren die Datei unter derselben Medien-ID. Schlägt der Abruf fehl, bleibt das letzte Bild erhalten. Das Gateway-Konto benötigt Zugriff auf das Kamerabild in Blue Iris.
 
 Unter **Zusätzliche Kamerasteuerung aktivieren** kannst du die folgenden Aktionen für eine Einzelkamera freischalten. Das Gateway-Konto braucht in Blue Iris Verwaltungsrechte für diese Kamera.
