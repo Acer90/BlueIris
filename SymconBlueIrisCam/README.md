@@ -22,13 +22,13 @@ Dieses Modul dient zum Abrufen und Steuern einer einzeln Kamera in BlueIris.
 
 ## 2. Voraussetzungen
 
-  - IPS ab Version 5.3  
+  - IP-Symcon ab Version 9.0
   - angelegter Benutzer (Zur Konfiguration werden Adminrechten benötigt) in Blue Iris
   - Aktivierter Webserver der vom IP-Symcon Server aus erreichbar ist
  
 ## 3. Installation
 
-   1. **ab IPS 5.3:**  
+   1. **Bibliothek hinzufügen**\
        `https://github.com/Acer90/SymconModule`  
         oder kostenlos im Modulstore unter "Blue Iris"
    2. Erstellen der Konfigurator Instance

@@ -21,7 +21,7 @@ Beginne mit [library.json](library.json), der [Bibliotheks-README](README.md) so
 
 ## Bestandsstand und Entwicklung
 
-- Die vorhandenen READMEs nennen IP-Symcon ab 5.3. Die Bestandsmodule verwenden `IPSModule`. Das zentrale Entwicklungsziel ist IP-Symcon 9 mit PHP 8.5. Prüfe die Kompatibilität für die jeweilige Änderung. Änderungen an Mindestversion, Basisklasse oder persistenten Verträgen benötigen eine ausdrückliche Entscheidung und gegebenenfalls eine [Migration](../SymconDevelopment/standards/MIGRATIONS.md).
+- Die Bibliothek setzt IP-Symcon ab 9.0 voraus. Die Bestandsmodule verwenden `IPSModule`. Das zentrale Entwicklungsziel ist IP-Symcon 9 mit PHP 8.5. Prüfe die Kompatibilität für die jeweilige Änderung. Änderungen an Mindestversion, Basisklasse oder persistenten Verträgen benötigen eine ausdrückliche Entscheidung und gegebenenfalls eine [Migration](../SymconDevelopment/standards/MIGRATIONS.md).
 - BlueIris hat derzeit kein eingebundenes Helper-Bundle. Prüfe vor fachlichen Änderungen passende Verträge in [Symcon_ModuleHelper](../Symcon_ModuleHelper/README.md). Gleiche bei einer Einbindung insbesondere den vorhandenen Datenfluss und die Basisklasse mit dem Helper-Vertrag ab.
 - Der lokale Bestandsstand hat keine projektspezifischen Tests, StylePHP-Konfiguration oder GitHub-Actions-Workflows. Für eine CI-Anbindung gilt der [zentrale CI-Standard](../SymconDevelopment/standards/CI.md) mit [Symcon_ModuleCI](../Symcon_ModuleCI/README.md). Dokumentiere bei jeder Änderung die tatsächlich ausgeführten und die ausstehenden relevanten Prüfungen.
 - Die Bibliothek hat im vorliegenden Stand keine `CHANGELOG.md`. Dokumentiere künftige sichtbare Änderungen nach dem [zentralen Changelog-Standard](../SymconDevelopment/standards/CHANGELOG.md).
