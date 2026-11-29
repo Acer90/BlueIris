@@ -210,6 +210,79 @@ try {
     check(false, str_contains($alertHTML, 'fixture-session') || str_contains($alertHTML, 'fixture-password'), 'The overview contains no session or credentials');
     check(false, @IPS_GetObjectIDByIdent('RecentAlerts', $otherCamera), 'A camera on another gateway stays excluded');
 
+    check(false, @IPS_GetObjectIDByIdent('Pause15Minutes', $camera), 'Additional camera controls are opt-in');
+    IPS_SetProperty($camera, 'EnableCameraControl', true);
+    IPS_ApplyChanges($camera);
+    $pauseAction = IPS_GetObjectIDByIdent('Pause15Minutes', $camera);
+    $manualAction = IPS_GetObjectIDByIdent('isManRec', $camera);
+    check($camera, IPS_GetVariable($pauseAction)['VariableAction'], 'The timed pause is exposed as a Symcon action');
+    check($camera, IPS_GetVariable($manualAction)['VariableAction'], 'The manual recording switch has its own Symcon action');
+    check('Pause for 15 minutes', IPS_GetVariableProfile('BlueIris.Pause15Minutes')['Associations'][0]['Name'], 'The pulse action has a single descriptive choice');
+    BlueIrisGateway_SyncData($gateway);
+    check(false, GetValue($manualAction), 'An automatic recording does not activate the manual recording switch');
+    RequestAction($pauseAction, 1);
+    check(true, value($camera, 'isPaused'), 'The timed pause is confirmed from the camera list');
+    $pauseRejected = false;
+    try {
+        RequestAction($pauseAction, 1);
+    } catch (RuntimeException $error) {
+        $pauseRejected = str_contains($error->getMessage(), 'already paused');
+    }
+    check(true, $pauseRejected, 'Repeated pause leaves the running timer alone');
+    RequestAction(IPS_GetObjectIDByIdent('isEnabled', $camera), false);
+    RequestAction($manualAction, true);
+    check(true, GetValue($manualAction), 'The camera confirms the start of manual recording');
+    RequestAction($manualAction, true);
+    RequestAction($manualAction, false);
+    check(false, GetValue($manualAction), 'The camera confirms the stop of manual recording');
+    check(true, GetValue($recording), 'The general recording status remains independent');
+    $cameraFixtureState = json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR);
+    check(900, $cameraFixtureState['camera']['pause'], 'A repeated pause and the enable action do not extend the Blue Iris timer');
+    check([
+        ['camera' => 'Front.1', 'pause' => 10],
+        ['camera' => 'Front.1', 'manrec' => true],
+        ['camera' => 'Front.1', 'manrec' => false]
+    ], $cameraFixtureState['camera']['writes'], 'Only the three distinct writes reach the correct camera with the expected values');
+    $groupAction = $gatewayInterface->ForwardData(BlueIris\DataMessage::encode(BlueIris\DataMessage::CAMERA_REQUEST, [
+        'cmd' => 'SetCameraControl', 'data' => ['camera' => 'Overview', 'pause' => true]
+    ]));
+    check(false, json_decode($groupAction, true)['confirmed'], 'Named camera groups cannot be paused by the new action');
+    check($cameraFixtureState, json_decode(file_get_contents($profileStateFile), true), 'Group action does not reach the write endpoint');
+    $cameraFixtureState['admin'] = false;
+    file_put_contents($profileStateFile, json_encode($cameraFixtureState, JSON_THROW_ON_ERROR));
+    $permissionRejected = false;
+    try {
+        RequestAction($manualAction, true);
+    } catch (RuntimeException $error) {
+        $permissionRejected = str_contains($error->getMessage(), 'could not confirm');
+    }
+    check(true, $permissionRejected, 'Without camera administration rights the action is rejected');
+    check($cameraFixtureState, json_decode(file_get_contents($profileStateFile), true), 'Unauthorized actions are not sent to the write endpoint');
+    unset($cameraFixtureState['admin']);
+    $cameraFixtureState['ignoreManRec'] = true;
+    file_put_contents($profileStateFile, json_encode($cameraFixtureState, JSON_THROW_ON_ERROR));
+    $recordingRejected = false;
+    try {
+        RequestAction($manualAction, true);
+    } catch (RuntimeException $error) {
+        $recordingRejected = str_contains($error->getMessage(), 'could not confirm');
+    }
+    check(true, $recordingRejected, 'A write acknowledgement without a state change is reported as failed');
+    check(false, GetValue($manualAction), 'Failed actions leave the reported recording state in place');
+    $cameraFixtureState = json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR);
+    unset($cameraFixtureState['ignoreManRec']);
+    file_put_contents($profileStateFile, json_encode($cameraFixtureState, JSON_THROW_ON_ERROR));
+    RequestAction(IPS_GetObjectIDByIdent('isPaused', $camera), false);
+    BlueIrisGateway_SyncData($gateway);
+    check(false, value($camera, 'isPaused'), 'The existing pause switch can end the timed pause early');
+    IPS_SetProperty($camera, 'EnableCameraControl', false);
+    IPS_ApplyChanges($camera);
+    check(0, IPS_GetVariable($manualAction)['VariableAction'], 'Disabling camera controls removes the action');
+    check(true, IPS_GetObject($manualAction)['ObjectIsHidden'], 'Disabled camera control is hidden');
+    IPS_SetProperty($camera, 'EnableCameraControl', true);
+    IPS_ApplyChanges($camera);
+    check($manualAction, IPS_GetObjectIDByIdent('isManRec', $camera), 'Re-enabling camera controls keeps the ID');
+
     $rows = formValues($configurator);
     check($system, $rows[0]['instanceID'], 'Configurator uses this gateway system');
     $cameras = array_column(array_slice($rows, 2), null, 'shortName');

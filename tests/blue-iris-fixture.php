@@ -82,13 +82,18 @@ if ($command === 'login') {
 } else {
     switch ($command) {
         case 'camlist':
+            $cameraState = $profileState['camera'] ?? [];
+            $pause = $cameraState['pause'] ?? 0;
+            $front = ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true,
+                'admin' => $profileState['admin'] ?? true, 'pause' => $pause, 'isPaused' => $pause !== 0, 'isManRec' => $cameraState['isManRec'] ?? false];
             $response = $success + ['data' => [
-                ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true],
-                ['optionValue' => 'Front.1', 'optionDisplay' => 'Eingang Süd', 'isRecording' => true, 'isNoSignal' => true],
+                $front,
+                $front,
                 ['optionValue' => 'Front.10', 'optionDisplay' => 'Eingang Nord', 'isRecording' => false, 'isNoSignal' => false],
                 ['optionValue' => 'Other', 'optionDisplay' => 'Garage', 'isEnabled' => false, 'isNoSignal' => true],
                 ['optionValue' => 'index', 'optionDisplay' => '+All cameras', 'isNoSignal' => true],
-                ['optionValue' => 'Overview', 'optionDisplay' => 'Overview', 'group' => ['Front.1'], 'isNoSignal' => true]
+                ['optionValue' => 'Overview', 'optionDisplay' => 'Overview', 'group' => ['Front.1'], 'isNoSignal' => true,
+                    'admin' => true, 'pause' => 0, 'isManRec' => false]
             ]];
             break;
         case 'status':
@@ -137,8 +142,33 @@ if ($command === 'login') {
         case 'log':
             $response = $success + ['data' => [$command]];
             break;
-        case 'sysconfig':
         case 'camconfig':
+            if ($profileStateFile && ($request['camera'] ?? '') === 'Overview' && (isset($request['pause']) || isset($request['manrec']))) {
+                $profileState['groupWrite'] = true;
+                file_put_contents($profileStateFile, json_encode($profileState, JSON_THROW_ON_ERROR));
+                $response = $failure;
+                break;
+            }
+            if ($profileStateFile && ($request['camera'] ?? '') === 'Front.1' && (isset($request['pause']) || isset($request['manrec']))) {
+                $cameraState = $profileState['camera'] ?? ['pause' => 0, 'isManRec' => false, 'writes' => []];
+                unset($request['cmd'], $request['session']);
+                $cameraState['writes'][] = $request;
+                if (($request['pause'] ?? null) === 10 && $cameraState['pause'] >= 0) {
+                    $cameraState['pause'] += 900;
+                } elseif (in_array($request['pause'] ?? null, [-1, 0], true)) {
+                    $cameraState['pause'] = $request['pause'];
+                }
+                if (is_bool($request['manrec'] ?? null) && !($profileState['ignoreManRec'] ?? false)) {
+                    $cameraState['isManRec'] = $request['manrec'];
+                }
+                $profileState['camera'] = $cameraState;
+                file_put_contents($profileStateFile, json_encode($profileState, JSON_THROW_ON_ERROR));
+                $response = $success + ['data' => ['pause' => $cameraState['pause']]];
+                break;
+            }
+            // The legacy CamConfig method exposes the response data unchanged.
+            // Fall through to the generic fixture response.
+        case 'sysconfig':
             unset($request['cmd'], $request['session']);
             $response = $success + ['data' => $request];
             break;

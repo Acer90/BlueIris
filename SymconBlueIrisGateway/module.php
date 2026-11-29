@@ -138,6 +138,10 @@ class BlueIrisGateway extends IPSModule
                 return json_encode($link);
             case 'CamConfig':
                 return $this->SendCommand('camconfig', $data);
+            case 'SetCameraControl':
+                return (json_decode($JSONString, true)['DataID'] ?? null) === DataMessage::CAMERA_REQUEST
+                    ? json_encode($this->ChangeCameraControl($data), JSON_THROW_ON_ERROR)
+                    : null;
             case 'AlertList':
                 return $this->SendCommand('alertlist', $data);
             case 'ClipList':
@@ -530,6 +534,87 @@ class BlueIrisGateway extends IPSModule
 
         if ($response !== null) {
             $this->Fail(203, 'Blue Iris hat keine gültige Kameraliste geliefert.');
+        }
+        return null;
+    }
+
+    private function ChangeCameraControl(array $data): array
+    {
+        $camera = $data['camera'] ?? null;
+        $timedPause = ($data['pause'] ?? null) === true;
+        $manualRecording = $data['manualRecording'] ?? null;
+        $failed = ['confirmed' => false];
+        if (!is_string($camera) || $camera === '' || strcasecmp($camera, 'index') === 0 || str_starts_with($camera, '@')
+            || $timedPause === is_bool($manualRecording)) {
+            return $failed;
+        }
+
+        $lock = 'BlueIris.CameraControl.' . $this->InstanceID . '.' . strtolower($camera);
+        if (!IPS_SemaphoreEnter($lock, 1000)) {
+            return $failed;
+        }
+
+        try {
+            $session = $this->Login();
+            $before = $session !== 'ERROR' ? $this->ReadCameraControlState($session, $camera) : null;
+            if ($before === null) {
+                return $failed;
+            }
+
+            if ($timedPause) {
+                if ($before['pause'] === null) {
+                    return $failed;
+                }
+                if ($before['pause'] !== 0) {
+                    return $failed + ['alreadyPaused' => true, 'state' => $before];
+                }
+                // Blue Iris code 10 adds 15 minutes to its timer. Send it only for an unpaused camera.
+                $parameters = ['pause' => 10];
+            } else {
+                if ($before['isManRec'] === null) {
+                    return $failed;
+                }
+                if ($before['isManRec'] === $manualRecording) {
+                    return ['confirmed' => true, 'state' => $before];
+                }
+                $parameters = ['manrec' => $manualRecording];
+            }
+
+            // Read back even after a lost response. Repeating the additive pause could extend it.
+            $this->Request('camconfig', ['camera' => $camera] + $parameters, $session);
+            $after = $this->ReadCameraControlState($session, $camera);
+            if ($after === null) {
+                return $failed;
+            }
+            $confirmed = $timedPause
+                ? ($after['pause'] ?? 0) > 0 && $after['pause'] <= 900
+                : $after['isManRec'] === $manualRecording;
+            return ['confirmed' => $confirmed, 'state' => $after];
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    private function ReadCameraControlState(string $session, string $shortName): ?array
+    {
+        foreach ($this->ReadCameraList($session) ?? [] as $camera) {
+            if (($camera['optionValue'] ?? null) !== $shortName) {
+                continue;
+            }
+            if (is_array($camera['group'] ?? null) || !in_array($camera['admin'] ?? null, [true, 1, '1'], true)) {
+                return null;
+            }
+
+            $pause = $camera['pause'] ?? null;
+            $pause = is_int($pause) || is_string($pause)
+                ? filter_var($pause, FILTER_VALIDATE_INT, ['options' => ['min_range' => -1], 'flags' => FILTER_NULL_ON_FAILURE])
+                : null;
+            $manual = $camera['isManRec'] ?? null;
+            return [
+                'pause' => $pause,
+                'isPaused' => $pause === null ? null : $pause !== 0,
+                'isManRec' => in_array($manual, [true, false, 0, 1, '0', '1'], true) ? (bool) $manual : null
+            ];
         }
         return null;
     }

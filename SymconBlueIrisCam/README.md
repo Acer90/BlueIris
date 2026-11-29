@@ -51,6 +51,11 @@ Das Modul prüft die HTTPS-MJPEG-Adresse mit dem optionalen Gateway-PEM, bevor e
 
 ## 5. Einrichten im Modul
 
+Unter **Zusätzliche Kamerasteuerung aktivieren** kannst du die folgenden Aktionen für eine Einzelkamera freischalten. Das Gateway-Konto braucht in Blue Iris Verwaltungsrechte für diese Kamera.
+
+- **Zeitpause → 15 Minuten pausieren** startet eine 15-minütige Pause in Blue Iris. Über **Pause** kannst du sie vorzeitig beenden. Wenn die Kamera bereits pausiert ist, bleibt ihre bestehende Pause bestehen.
+- **Manuelle Aufnahme** startet oder stoppt die manuelle Aufnahme. Der Schalter zeigt den von Blue Iris gemeldeten Zustand an. **Aufnahme** zeigt weiterhin den allgemeinen Aufnahmestatus an, auch bei automatischen Aufnahmen.
+
 **Letzte Alarme anzeigen** ergänzt unter der Einzelkamera die lesbare HTML-Variable **Letzte Alarme**. Sie zeigt bis zu drei Alarme aus den letzten sieben Tagen mit Uhrzeit, Blue-Iris-KI-Ergebnis, Vorschaubild und Link zur Aufnahme in UI3. Der Clip-Link startet an der Alarmposition, wenn Blue Iris einen Offset liefert. UI3 verwendet die normale Browser-Anmeldung.
 
 Die Funktion ist pro Kamera optional. Das Gateway aktualisiert die Alarme höchstens einmal pro Minute. Wenn die gemeinsame Liste von Blue Iris ihr Limit erreicht, fragt das Gateway fehlende Alarme für einzelne Kameras gezielt ab. Bei einer fehlgeschlagenen Listenabfrage bleibt die letzte Übersicht erhalten. Ein Vorschaubild erscheint, wenn Blue Iris für den Alarm ein JPEG bereitstellt.

@@ -22,6 +22,7 @@ use BlueIris\StreamMedia;
             $this->RegisterPropertyBoolean("PTZ", false);
             $this->RegisterPropertyBoolean("showFPS", false);
             $this->RegisterPropertyBoolean('ShowRecentAlerts', false);
+            $this->RegisterPropertyBoolean('EnableCameraControl', false);
             $this->RegisterPropertyBoolean("Debug", false);
         }
         public function ApplyChanges()
@@ -100,6 +101,8 @@ use BlueIris\StreamMedia;
             } elseif (@IPS_GetObjectIDByIdent('RecentAlerts', $this->InstanceID) !== false) {
                 $this->SetValue('RecentAlerts', '');
             }
+
+            $this->ConfigureCameraControls();
         }
 
         public function RequestAction($Ident, $Value) {
@@ -137,7 +140,19 @@ use BlueIris\StreamMedia;
                 case "isEnabled":
                 case "isPaused":
                     $this->SetValue($Ident, $Value);
-                    $this->UpdateCamConfig();
+                    $this->UpdateCamConfig($Ident, (bool) $Value);
+                    break;
+                case 'Pause15Minutes':
+                    if ($Value !== 1) {
+                        throw new InvalidArgumentException($this->Translate('Invalid camera action.'));
+                    }
+                    $this->ApplyCameraControl(['pause' => true]);
+                    break;
+                case 'isManRec':
+                    if (!is_bool($Value)) {
+                        throw new InvalidArgumentException($this->Translate('Invalid camera action.'));
+                    }
+                    $this->ApplyCameraControl(['manualRecording' => $Value]);
                     break;
                 case "isTriggered":
                     $this->SetValue($Ident, $Value);
@@ -210,11 +225,69 @@ use BlueIris\StreamMedia;
             return in_array($this->ReadPropertyString("ShortName"), ["Index", "@Index"], true);
         }
 
+        private function CameraControlsEnabled(): bool
+        {
+            $shortName = $this->ReadPropertyString('ShortName');
+            return $this->ReadPropertyBoolean('EnableCameraControl') && $shortName !== ''
+                && strcasecmp($shortName, 'index') !== 0 && !str_starts_with($shortName, '@');
+        }
+
+        private function ConfigureCameraControls(): void
+        {
+            $enabled = $this->CameraControlsEnabled();
+            if ($enabled) {
+                $profile = 'BlueIris.Pause15Minutes';
+                if (!IPS_VariableProfileExists($profile)) {
+                    IPS_CreateVariableProfile($profile, 1);
+                    IPS_SetVariableProfileAssociation($profile, 1, $this->Translate('Pause for 15 minutes'), '', -1);
+                }
+                $this->RegisterVariableInteger('Pause15Minutes', $this->Translate('Timed pause'), $profile, 93);
+                $this->RegisterVariableBoolean('isManRec', $this->Translate('Manual recording'), '~Switch', 94);
+            }
+
+            foreach (['Pause15Minutes', 'isManRec'] as $ident) {
+                $id = @$this->GetIDForIdent($ident);
+                if (!$id) {
+                    continue;
+                }
+                if ($enabled) {
+                    $this->EnableAction($ident);
+                } else {
+                    $this->DisableAction($ident);
+                }
+                IPS_SetHidden($id, !$enabled);
+            }
+        }
+
+        private function ApplyCameraControl(array $action): void
+        {
+            if (!$this->CameraControlsEnabled()) {
+                throw new RuntimeException($this->Translate('Additional camera controls are disabled.'));
+            }
+
+            $response = $this->SendDataToParent(DataMessage::encode(DataMessage::CAMERA_REQUEST, [
+                'cmd' => 'SetCameraControl',
+                'data' => ['camera' => $this->ReadPropertyString('ShortName')] + $action
+            ]));
+            $result = is_string($response) ? json_decode($response, true) : null;
+            if (is_array($result['state'] ?? null)) {
+                $this->UpdateConfig($result['state']);
+            }
+            if (($result['confirmed'] ?? false) !== true) {
+                throw new RuntimeException($this->Translate(($result['alreadyPaused'] ?? false)
+                    ? 'The camera is already paused. End the pause before starting a new timed pause.'
+                    : 'Blue Iris could not confirm the camera action.'));
+            }
+        }
+
         private function UpdateConfig(array $config): void
         {
             $idents = ['isMotion', 'isTriggered'];
             if (!$this->IsIndexCamera()) {
                 $idents = array_merge($idents, ['isEnabled', 'isAlerting', 'isRecording', 'isOnline', 'isPaused', 'isNoSignal']);
+            }
+            if ($this->CameraControlsEnabled() && !is_array($config['group'] ?? null)) {
+                $idents[] = 'isManRec';
             }
 
             foreach ($idents as $ident) {
@@ -229,20 +302,17 @@ use BlueIris\StreamMedia;
             }
         }
 
-        private function UpdateCamConfig(){
-            $enable = $this->GetValue("isEnabled");
-            if($this->GetValue("isPaused")){
-                $pause = -1; //-1 pause| 0 stop pause
-            }else{
-                $pause = 0; //-1 pause| 0 stop pause
+        private function UpdateCamConfig(string $ident, bool $value): void
+        {
+            // Updating the enabled state must not turn a running timed pause into an indefinite one.
+            if ($ident === 'isEnabled') {
+                $this->CamConfig(null, $value);
+            } else {
+                $this->CamConfig(null, null, $value ? -1 : 0);
             }
-
-            $result = $this->CamConfig(null, $enable, $pause);
-            if ($this->ReadPropertyBoolean("Debug")) {
-                $this->SendDebug(__FUNCTION__, "Kamerakonfiguration angefordert", 0);
+            if ($this->ReadPropertyBoolean('Debug')) {
+                $this->SendDebug(__FUNCTION__, 'Kamerakonfiguration angefordert', 0);
             }
-
-            return $result;
         }
 
         public function CamConfig(?bool $reset = null, ?bool $enable = null, ?int $pause = null, ?bool $motion = null, ?bool $schedule = null, ?bool $ptzcycle = null, ?bool $ptzevents = null, ?int $alerts = null, ?int $record = null){
