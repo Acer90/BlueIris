@@ -51,6 +51,8 @@ Das Modul prüft die HTTPS-MJPEG-Adresse mit dem optionalen Gateway-PEM, bevor e
 
 ## 5. Einrichten im Modul
 
+**Standbild abrufen** lädt ein JPEG von der Einzelkamera. Die Aktion ist in der Konfiguration der Kamera und in der Detailansicht der Kamerakachel verfügbar. Beim ersten erfolgreichen Abruf legt Symcon unter der Kamera das Bildmedium **Standbild** (`Snapshot`) an. Weitere Abrufe aktualisieren die Datei unter derselben Medien-ID. Schlägt der Abruf fehl, bleibt das letzte Bild erhalten. Das Gateway-Konto benötigt Zugriff auf das Kamerabild in Blue Iris.
+
 Unter **Zusätzliche Kamerasteuerung aktivieren** kannst du die folgenden Aktionen für eine Einzelkamera freischalten. Das Gateway-Konto braucht in Blue Iris Verwaltungsrechte für diese Kamera.
 
 - **Zeitpause → 15 Minuten pausieren** startet eine 15-minütige Pause in Blue Iris. Über **Pause** kannst du sie vorzeitig beenden. Wenn die Kamera bereits pausiert ist, bleibt ihre bestehende Pause bestehen.
@@ -73,6 +75,9 @@ Die Funktion ist pro Kamera optional. Das Gateway aktualisiert die Alarme höchs
  
   //ID der Instance BlueIrisCam
   $instanceID = 54321;
+
+  // Aktuelles JPEG als Symcon-Bildmedium speichern. Gibt bei Erfolg true zurück.
+  SymconBlueIrisCam_RefreshSnapshot($instanceID);
   
   //Zum Abrufen der CamConfig 
   //die ausgabe erfolgt als JSON String!

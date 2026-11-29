@@ -23,6 +23,19 @@ namespace BlueIris {
         $media->setValue(null, $entries);
         return true;
     }
+
+    function IPS_SetMediaContent(int $id, string $content): bool
+    {
+        $entry = IPS_GetMedia($id);
+        if ($entry['MediaFile'] === '' || ($GLOBALS['rejectSnapshotContentWrite'] ?? false)) {
+            return false;
+        }
+        $media = new \ReflectionProperty(\IPS\MediaManager::class, 'medias');
+        $entries = $media->getValue();
+        $entries[$id]['Content'] = $content;
+        $media->setValue(null, $entries);
+        return true;
+    }
 }
 
 namespace {
@@ -144,6 +157,20 @@ namespace {
             check($cycleNative, BlueIris\IPS_GetMedia($native)['MediaFile'], 'An HTTP gateway preserves the existing RTSPS address');
             check('http://' . $host . '/mjpg/@index/video.mjpg?h=480&user=viewer%40example.invalid&pw=fixture%20%2F%20pass',
                 BlueIris\IPS_GetMedia($mjpeg)['MediaFile'], 'HTTP mode retains the configured query credentials');
+
+            foreach (['Protocol' => 'https', 'Username' => 'fixture-user', 'Password' => 'fixture-password'] as $name => $setting) {
+                IPS_SetProperty($gateway, $name, $setting);
+            }
+            IPS_ApplyChanges($gateway);
+            check(true, SymconBlueIrisCam_RefreshSnapshot($nativeOnly), 'The snapshot can be downloaded through verified HTTPS');
+            $snapshot = IPS_GetObjectIDByIdent('Snapshot', $nativeOnly);
+            $image = BlueIris\IPS_GetMedia($snapshot)['Content'];
+            check(true, str_contains(base64_decode($image, true), 'TLS image'), 'The authenticated HTTPS endpoint supplies the saved content');
+
+            IPS_SetProperty($gateway, 'TlsCertificate', '');
+            IPS_ApplyChanges($gateway);
+            check(false, SymconBlueIrisCam_RefreshSnapshot($nativeOnly), 'The snapshot rejects an untrusted certificate');
+            check($image, BlueIris\IPS_GetMedia($snapshot)['Content'], 'A TLS failure preserves the last image');
         } finally {
             unset($GLOBALS['rejectStreamMediaWrite']);
             if (is_resource($stream)) {

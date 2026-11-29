@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+function snapshotFixtureImage(string $label): string
+{
+    $jpeg = base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q==', true);
+    // A JPEG comment identifies the synthetic frame while keeping it decodable.
+    return substr($jpeg, 0, 2) . "\xFF\xFE" . pack('n', strlen($label) + 2) . $label . substr($jpeg, 2);
+}
+
 // PHP's built-in HTTP server does not accept TLS connections.
 if (PHP_SAPI === 'cli') {
     $context = stream_context_create(['ssl' => ['local_cert' => $argv[1]]]);
@@ -15,12 +22,33 @@ if (PHP_SAPI === 'cli') {
     while (($client = @stream_socket_accept($server, 15)) !== false) {
         stream_set_timeout($client, 2);
         $request = fgets($client);
+        $headers = [];
         while (($header = fgets($client)) !== false && trim($header) !== '') {
+            [$key, $value] = explode(':', $header, 2);
+            $headers[strtolower($key)] = trim($value);
         }
 
-        $path = is_string($request) ? parse_url(explode(' ', $request)[1] ?? '', PHP_URL_PATH) : '';
+        $target = is_string($request) ? (explode(' ', $request)[1] ?? '') : '';
+        $path = parse_url($target, PHP_URL_PATH);
         if (is_string($path) && preg_match('~^/mjpg/(?:Cam%20One|@index)/video\.mjpg$~', $path) === 1) {
             fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nConnection: close\r\n\r\n--frame\r\n");
+        } elseif ($target === '/json' && (int) ($headers['content-length'] ?? 0) > 0) {
+            $data = json_decode(stream_get_contents($client, (int) $headers['content-length']), true, 512, JSON_THROW_ON_ERROR);
+            $response = ['result' => 'fail'];
+            if ($data === ['cmd' => 'login']) {
+                $response['session'] = 'fixture-session';
+            } elseif (($data['session'] ?? '') === 'fixture-session' && ($headers['cookie'] ?? '') === 'PHPSESSID=fixture-session') {
+                if (($data['cmd'] ?? '') === 'login' && ($data['response'] ?? '') === md5('fixture-user:fixture-session:fixture-password')) {
+                    $response = ['result' => 'success', 'session' => 'fixture-session'];
+                } elseif (($data['cmd'] ?? '') === 'camlist') {
+                    $response = ['result' => 'success', 'data' => [['optionValue' => 'Cam One']]];
+                }
+            }
+            $body = json_encode($response, JSON_THROW_ON_ERROR);
+            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body);
+        } elseif ($target === '/image/Cam%20One?cache=1' && ($headers['cookie'] ?? '') === 'PHPSESSID=fixture-session') {
+            $body = snapshotFixtureImage('TLS image');
+            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n" . $body);
         } else {
             fwrite($client, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         }
@@ -39,6 +67,21 @@ $profileStateFile = getenv('BLUEIRIS_PROFILE_FIXTURE_STATE');
 $profileState = $profileStateFile && is_file($profileStateFile)
     ? json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR)
     : ['profile' => 1, 'lock' => 0, 'writes' => 0];
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && str_starts_with($_SERVER['REQUEST_URI'], '/image/')) {
+    if (($_COOKIE['PHPSESSID'] ?? '') !== 'fixture-session' || ($_GET['cache'] ?? '') !== '1'
+        || !in_array($_SERVER['REQUEST_URI'], ['/image/Front.1?cache=1', '/image/Front.10?cache=1', '/image/Room%20%26%20Door?cache=1'], true)) {
+        http_response_code(403);
+        return;
+    }
+    $fixtureImage = snapshotFixtureImage($_SERVER['REQUEST_URI'] . ' frame ' . ($profileState['snapshotFrame'] ?? 1));
+    header('Content-Type: image/jpeg');
+    echo match ($profileState['snapshotResponse'] ?? '') {
+        'html' => '<html>Fixture login</html>',
+        'truncated' => substr($fixtureImage, 0, -2),
+        default => $fixtureImage
+    };
+    return;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/admin') {
     if (($_COOKIE['PHPSESSID'] ?? '') !== 'fixture-session' || !$profileStateFile
         || !preg_match('/^[0-7]$/D', $_GET['profile'] ?? '') || !preg_match('/^[0-2]$/D', $_GET['lock'] ?? '')) {
@@ -90,6 +133,7 @@ if ($command === 'login') {
                 $front,
                 $front,
                 ['optionValue' => 'Front.10', 'optionDisplay' => 'Eingang Nord', 'isRecording' => false, 'isNoSignal' => false],
+                ['optionValue' => 'Room & Door', 'optionDisplay' => 'Room and door', 'isNoSignal' => false],
                 ['optionValue' => 'Other', 'optionDisplay' => 'Garage', 'isEnabled' => false, 'isNoSignal' => true],
                 ['optionValue' => 'index', 'optionDisplay' => '+All cameras', 'isNoSignal' => true],
                 ['optionValue' => 'Overview', 'optionDisplay' => 'Overview', 'group' => ['Front.1'], 'isNoSignal' => true,

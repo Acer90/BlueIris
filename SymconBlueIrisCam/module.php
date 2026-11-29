@@ -2,9 +2,11 @@
 
     require_once __DIR__ . '/../libs/DataMessage.php';
 require_once __DIR__ . '/../libs/StreamMedia.php';
+require_once __DIR__ . '/../libs/SnapshotMedia.php';
 
     use BlueIris\DataMessage;
 use BlueIris\StreamMedia;
+use BlueIris\SnapshotMedia;
 
     // Klassendefinition
     class SymconBlueIrisCam extends IPSModule {
@@ -103,6 +105,7 @@ use BlueIris\StreamMedia;
             }
 
             $this->ConfigureCameraControls();
+            $this->ConfigureSnapshotAction();
         }
 
         public function RequestAction($Ident, $Value) {
@@ -153,6 +156,14 @@ use BlueIris\StreamMedia;
                         throw new InvalidArgumentException($this->Translate('Invalid camera action.'));
                     }
                     $this->ApplyCameraControl(['manualRecording' => $Value]);
+                    break;
+                case 'RefreshSnapshot':
+                    if ($Value !== 1) {
+                        throw new InvalidArgumentException($this->Translate('Invalid camera action.'));
+                    }
+                    if (!$this->RefreshSnapshot()) {
+                        throw new RuntimeException($this->Translate('Could not fetch or save the snapshot.'));
+                    }
                     break;
                 case "isTriggered":
                     $this->SetValue($Ident, $Value);
@@ -230,6 +241,33 @@ use BlueIris\StreamMedia;
             $shortName = $this->ReadPropertyString('ShortName');
             return $this->ReadPropertyBoolean('EnableCameraControl') && $shortName !== ''
                 && strcasecmp($shortName, 'index') !== 0 && !str_starts_with($shortName, '@');
+        }
+
+        private function ConfigureSnapshotAction(): void
+        {
+            $available = $this->CanRequestSnapshot($this->ReadPropertyString('ShortName'));
+            if ($available) {
+                $profile = 'BlueIris.RefreshSnapshot';
+                if (!IPS_VariableProfileExists($profile)) {
+                    IPS_CreateVariableProfile($profile, 1);
+                    IPS_SetVariableProfileAssociation($profile, 1, $this->Translate('Fetch snapshot'), '', -1);
+                }
+                $this->RegisterVariableInteger('RefreshSnapshot', $this->Translate('Snapshot'), $profile, 95);
+                $this->EnableAction('RefreshSnapshot');
+            }
+            $id = @IPS_GetObjectIDByIdent('RefreshSnapshot', $this->InstanceID);
+            if ($id !== false) {
+                if (!$available) {
+                    $this->DisableAction('RefreshSnapshot');
+                }
+                IPS_SetHidden($id, !$available);
+            }
+        }
+
+        private function CanRequestSnapshot(string $shortName): bool
+        {
+            return !in_array($shortName, ['', '.', '..'], true) && strcasecmp($shortName, 'index') !== 0
+                && !str_starts_with($shortName, '@');
         }
 
         private function ConfigureCameraControls(): void
@@ -385,6 +423,25 @@ use BlueIris\StreamMedia;
         public function UpdateMediaFile(): bool
         {
             return $this->ApplyStreamMedia(false);
+        }
+
+        public function RefreshSnapshot(): bool
+        {
+            $shortName = $this->ReadPropertyString('ShortName');
+            $lock = 'BlueIris.Snapshot.' . $this->InstanceID;
+            if (!$this->CanRequestSnapshot($shortName) || !IPS_SemaphoreEnter($lock, 1000)) {
+                return false;
+            }
+
+            try {
+                $jpeg = $this->SendDataToParent(DataMessage::encode(DataMessage::CAMERA_REQUEST, [
+                    'cmd' => 'GetSnapshot', 'data' => ['camera' => $shortName]
+                ]));
+                return is_string($jpeg) && $jpeg !== '' && $this->ReadPropertyString('ShortName') === $shortName
+                    && SnapshotMedia::save($this->InstanceID, $this->Translate('Snapshot'), $jpeg);
+            } finally {
+                IPS_SemaphoreLeave($lock);
+            }
         }
 
         private function ApplyStreamMedia(bool $create): bool

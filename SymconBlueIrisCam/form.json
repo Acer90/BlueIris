@@ -11,7 +11,8 @@
     "actions":
     [
         { "type": "Button", "label": "Create Stream Media File", "onClick": "SymconBlueIrisCam_CreateMediaFile($id);" },
-        { "type": "Button", "label": "Update Stream URL", "onClick": "if (!SymconBlueIrisCam_UpdateMediaFile($id)) { echo \"Could not update the stream URL.\"; }" }
+        { "type": "Button", "label": "Update Stream URL", "onClick": "if (!SymconBlueIrisCam_UpdateMediaFile($id)) { echo \"Could not update the stream URL.\"; }" },
+        { "type": "Button", "label": "Fetch snapshot", "onClick": "if (!SymconBlueIrisCam_RefreshSnapshot($id)) { echo \"Could not fetch or save the snapshot.\"; }" }
     ],
     "status":
     [

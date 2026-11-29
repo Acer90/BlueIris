@@ -322,6 +322,50 @@ try {
     SymconBlueIrisCam_CreateMediaFile($camera);
     check($media, mediaID($camera), 'Creating the stream again preserves the media ID');
 
+    check(false, @IPS_GetObjectIDByIdent('Snapshot', $camera), 'A camera has no image medium before the first request');
+    check(true, SymconBlueIrisCam_RefreshSnapshot($camera), 'The camera can fetch a live JPEG and save a Symcon image medium');
+    $snapshot = IPS_GetObjectIDByIdent('Snapshot', $camera);
+    check(MEDIATYPE_IMAGE, BlueIris\IPS_GetMedia($snapshot)['MediaType'], 'Snapshot is an image medium');
+    check(false, $snapshot === $media, 'Snapshot and stream use different media IDs');
+    $snapshotAction = IPS_GetObjectIDByIdent('RefreshSnapshot', $camera);
+    check($camera, IPS_GetVariable($snapshotAction)['VariableAction'], 'The snapshot can be requested as a Symcon action');
+    $firstImage = base64_decode(BlueIris\IPS_GetMedia($snapshot)['Content'], true);
+    check(IMAGETYPE_JPEG, getimagesizefromstring($firstImage)[2], 'Saved content is a JPEG');
+    check(true, str_contains($firstImage, '/image/Front.1?cache=1 frame 1'), 'The exact camera supplies the saved image');
+    $snapshotState = json_decode(file_get_contents($profileStateFile), true, 512, JSON_THROW_ON_ERROR);
+    $snapshotState['snapshotFrame'] = 2;
+    file_put_contents($profileStateFile, json_encode($snapshotState, JSON_THROW_ON_ERROR));
+    RequestAction($snapshotAction, 1);
+    check($snapshot, IPS_GetObjectIDByIdent('Snapshot', $camera), 'Refreshing keeps the image media ID');
+    $updatedImage = BlueIris\IPS_GetMedia($snapshot)['Content'];
+    check(true, str_contains(base64_decode($updatedImage, true), '/image/Front.1?cache=1 frame 2'), 'The action saves a fresh frame');
+    foreach (['html', 'truncated'] as $response) {
+        $snapshotState['snapshotResponse'] = $response;
+        file_put_contents($profileStateFile, json_encode($snapshotState, JSON_THROW_ON_ERROR));
+        check(false, SymconBlueIrisCam_RefreshSnapshot($camera), 'A ' . $response . ' response is rejected');
+        check($updatedImage, BlueIris\IPS_GetMedia($snapshot)['Content'], 'A failed download preserves the last valid image');
+    }
+    unset($snapshotState['snapshotResponse']);
+    file_put_contents($profileStateFile, json_encode($snapshotState, JSON_THROW_ON_ERROR));
+    $secondSnapshotCamera = IPS_CreateInstance($cameraModule);
+    IPS_SetProperty($secondSnapshotCamera, 'ShortName', 'Room & Door');
+    IPS_ApplyChanges($secondSnapshotCamera);
+    $GLOBALS['rejectSnapshotContentWrite'] = true;
+    $mediaIDsBeforeWrite = array_filter(IPS_GetObjectList(), 'IPS_MediaExists');
+    check(false, SymconBlueIrisCam_RefreshSnapshot($secondSnapshotCamera), 'A failed first media write is reported');
+    check($mediaIDsBeforeWrite, array_filter(IPS_GetObjectList(), 'IPS_MediaExists'), 'Failure to save rolls back the new media object');
+    unset($GLOBALS['rejectSnapshotContentWrite']);
+    check(true, SymconBlueIrisCam_RefreshSnapshot($secondSnapshotCamera), 'Another camera with a special character can fetch its own image');
+    $secondSnapshot = IPS_GetObjectIDByIdent('Snapshot', $secondSnapshotCamera);
+    check(false, $snapshot === $secondSnapshot, 'Each camera gets a distinct image media ID');
+    check(true, str_contains(base64_decode(BlueIris\IPS_GetMedia($secondSnapshot)['Content'], true), '/image/Room%20%26%20Door?cache=1'), 'Camera names are encoded as a URL path segment');
+    check($media, mediaID($camera), 'The existing stream keeps its media ID');
+    $nonCamera = IPS_CreateInstance($cameraModule);
+    IPS_SetProperty($nonCamera, 'ShortName', 'Overview');
+    IPS_ApplyChanges($nonCamera);
+    check(false, SymconBlueIrisCam_RefreshSnapshot($nonCamera), 'A named group cannot create an individual snapshot');
+    check(false, @IPS_GetObjectIDByIdent('Snapshot', $nonCamera), 'A group request leaves no image medium');
+
     $cameraLinkRequest = json_encode([
         'DataID' => '{95E9AD15-F5B0-01C6-4FF2-9093B9BD4E36}',
         'Buffer' => '{"cmd":"GetLink"}'

@@ -13,6 +13,7 @@ use BlueIris\RecentAlerts;
 class BlueIrisGateway extends IPSModule
 {
     private const MAX_CERTIFICATE_FILE_SIZE = 64 * 1024;
+    private const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 
     public function Create()
     {
@@ -138,6 +139,10 @@ class BlueIrisGateway extends IPSModule
                 return json_encode($link);
             case 'CamConfig':
                 return $this->SendCommand('camconfig', $data);
+            case 'GetSnapshot':
+                return (json_decode($JSONString, true)['DataID'] ?? null) === DataMessage::CAMERA_REQUEST
+                    ? $this->ReadSnapshot($data['camera'] ?? null)
+                    : null;
             case 'SetCameraControl':
                 return (json_decode($JSONString, true)['DataID'] ?? null) === DataMessage::CAMERA_REQUEST
                     ? json_encode($this->ChangeCameraControl($data), JSON_THROW_ON_ERROR)
@@ -466,7 +471,8 @@ class BlueIrisGateway extends IPSModule
                     if ($alert['path'] !== null) {
                         $remaining = (int) (($deadline - microtime(true)) * 1000);
                         if ($remaining > 0) {
-                            $alert['preview'] = $this->ReadAlertPreview($base, $alert['path'], $session, min(1500, $remaining));
+                            $url = $base . '/alerts/' . rawurlencode($alert['path']);
+                            $alert['preview'] = base64_encode($this->ReadJpeg($url, $session, min(1500, $remaining), 65536));
                         }
                         $complete = $complete && $alert['preview'] !== '';
                     }
@@ -495,9 +501,27 @@ class BlueIrisGateway extends IPSModule
         return ($body['result'] ?? null) === 'success' && is_array($list) && array_is_list($list) ? $list : null;
     }
 
-    private function ReadAlertPreview(string $base, string $path, string $session, int $timeout): string
+    private function ReadSnapshot($camera): string
     {
-        $curl = curl_init($base . '/alerts/' . rawurlencode($path));
+        if (!is_string($camera) || in_array($camera, ['', '.', '..'], true)
+            || strcasecmp($camera, 'index') === 0 || str_starts_with($camera, '@')) {
+            return '';
+        }
+        $session = $this->Login();
+        $base = $this->GetBaseURL();
+        if ($session === 'ERROR' || $base === null || $this->FindSingleCamera($session, $camera) === null) {
+            return '';
+        }
+
+        $timeout = max(1, $this->ReadPropertyInteger('Timeout')) * 1000;
+        $url = $base . '/image/' . rawurlencode($camera) . '?cache=1';
+        $image = $this->ReadJpeg($url, $session, $timeout, self::MAX_SNAPSHOT_BYTES);
+        return str_ends_with($image, "\xFF\xD9") ? base64_encode($image) : '';
+    }
+
+    private function ReadJpeg(string $url, string $session, int $timeout, int $maxBytes): string
+    {
+        $curl = curl_init($url);
         if ($curl === false) {
             return '';
         }
@@ -509,8 +533,9 @@ class BlueIrisGateway extends IPSModule
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_WRITEFUNCTION => static function ($handle, string $part) use (&$image): int {
-                if (strlen($image) + strlen($part) > 65536) {
+            CURLOPT_HTTPHEADER => ['Accept: image/jpeg'],
+            CURLOPT_WRITEFUNCTION => static function ($handle, string $part) use (&$image, $maxBytes): int {
+                if (strlen($image) + strlen($part) > $maxBytes) {
                     return 0;
                 }
                 $image .= $part;
@@ -522,7 +547,7 @@ class BlueIrisGateway extends IPSModule
             || (@getimagesizefromstring($image)[2] ?? null) !== IMAGETYPE_JPEG) {
             return '';
         }
-        return base64_encode($image);
+        return $image;
     }
 
     private function ReadCameraList(string $session): ?array
@@ -595,28 +620,33 @@ class BlueIrisGateway extends IPSModule
         }
     }
 
-    private function ReadCameraControlState(string $session, string $shortName): ?array
+    private function FindSingleCamera(string $session, string $shortName): ?array
     {
         foreach ($this->ReadCameraList($session) ?? [] as $camera) {
-            if (($camera['optionValue'] ?? null) !== $shortName) {
-                continue;
+            if (($camera['optionValue'] ?? null) === $shortName) {
+                return is_array($camera['group'] ?? null) ? null : $camera;
             }
-            if (is_array($camera['group'] ?? null) || !in_array($camera['admin'] ?? null, [true, 1, '1'], true)) {
-                return null;
-            }
-
-            $pause = $camera['pause'] ?? null;
-            $pause = is_int($pause) || is_string($pause)
-                ? filter_var($pause, FILTER_VALIDATE_INT, ['options' => ['min_range' => -1], 'flags' => FILTER_NULL_ON_FAILURE])
-                : null;
-            $manual = $camera['isManRec'] ?? null;
-            return [
-                'pause' => $pause,
-                'isPaused' => $pause === null ? null : $pause !== 0,
-                'isManRec' => in_array($manual, [true, false, 0, 1, '0', '1'], true) ? (bool) $manual : null
-            ];
         }
         return null;
+    }
+
+    private function ReadCameraControlState(string $session, string $shortName): ?array
+    {
+        $camera = $this->FindSingleCamera($session, $shortName);
+        if (!in_array($camera['admin'] ?? null, [true, 1, '1'], true)) {
+            return null;
+        }
+
+        $pause = $camera['pause'] ?? null;
+        $pause = is_int($pause) || is_string($pause)
+            ? filter_var($pause, FILTER_VALIDATE_INT, ['options' => ['min_range' => -1], 'flags' => FILTER_NULL_ON_FAILURE])
+            : null;
+        $manual = $camera['isManRec'] ?? null;
+        return [
+            'pause' => $pause,
+            'isPaused' => $pause === null ? null : $pause !== 0,
+            'isManRec' => in_array($manual, [true, false, 0, 1, '0', '1'], true) ? (bool) $manual : null
+        ];
     }
 
     private function Authenticate(string $session): ?array
