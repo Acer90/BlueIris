@@ -3,10 +3,12 @@
     require_once __DIR__ . '/../libs/DataMessage.php';
 require_once __DIR__ . '/../libs/StreamMedia.php';
 require_once __DIR__ . '/../libs/SnapshotMedia.php';
+require_once __DIR__ . '/../libs/OpenHomeAlarmLink.php';
 
     use BlueIris\DataMessage;
 use BlueIris\StreamMedia;
 use BlueIris\SnapshotMedia;
+use BlueIris\OpenHomeAlarmLink;
 
     // Klassendefinition
     class SymconBlueIrisCam extends IPSModule {
@@ -26,6 +28,9 @@ use BlueIris\SnapshotMedia;
             $this->RegisterPropertyBoolean('ShowRecentAlerts', false);
             $this->RegisterPropertyBoolean('EnableCameraControl', false);
             $this->RegisterPropertyBoolean('EnableAlarmEvents', false);
+            $this->RegisterPropertyBoolean('OpenHomeAlarmEnabled', false);
+            $this->RegisterPropertyInteger('OpenHomeAlarmInstance', 0);
+            $this->RegisterPropertyString('OpenHomeAlarmSourceID', '');
             $this->RegisterPropertyBoolean("Debug", false);
             $this->RegisterAttributeString('RecentAlarmEvents', '[]');
         }
@@ -109,6 +114,7 @@ use BlueIris\SnapshotMedia;
             $this->ConfigureCameraControls();
             $this->ConfigureSnapshotAction();
             $this->ConfigureAlarmVariables();
+            $this->ConfigureOpenHomeAlarmStatus();
         }
 
         public function RequestAction($Ident, $Value) {
@@ -262,10 +268,75 @@ use BlueIris\SnapshotMedia;
                 }
                 $recent[] = $key;
                 $this->WriteAttributeString('RecentAlarmEvents', json_encode(array_slice($recent, -128), JSON_THROW_ON_ERROR));
-                return 'alarm-accepted';
             } finally {
                 IPS_SemaphoreLeave($lock);
             }
+
+            $this->ForwardAlarmToOpenHomeAlarm($key, $event['timestamp']);
+            return 'alarm-accepted';
+        }
+
+        public function CheckOpenHomeAlarmConnection(): string
+        {
+            if (!$this->ReadPropertyBoolean('OpenHomeAlarmEnabled')) {
+                return $this->Translate('OpenHomeAlarm forwarding is disabled.');
+            }
+            if (!$this->AlarmEventsEnabled()) {
+                return $this->Translate('Enable alarm events for this camera first.');
+            }
+            return $this->OpenHomeAlarmStatusText(OpenHomeAlarmLink::check(
+                $this->ReadPropertyInteger('OpenHomeAlarmInstance'),
+                trim($this->ReadPropertyString('OpenHomeAlarmSourceID'))
+            ));
+        }
+
+        private function ConfigureOpenHomeAlarmStatus(): void
+        {
+            $enabled = $this->ReadPropertyBoolean('OpenHomeAlarmEnabled') && $this->AlarmEventsEnabled();
+            if ($enabled) {
+                $this->RegisterVariableString('OpenHomeAlarmStatus', $this->Translate('Last OpenHomeAlarm delivery'), '', 106);
+            }
+            $id = @IPS_GetObjectIDByIdent('OpenHomeAlarmStatus', $this->InstanceID);
+            if ($id !== false) {
+                IPS_SetHidden($id, !$enabled);
+            }
+        }
+
+        private function ForwardAlarmToOpenHomeAlarm(string $eventKey, int $occurredAt): void
+        {
+            if (!$this->ReadPropertyBoolean('OpenHomeAlarmEnabled')) {
+                return;
+            }
+            $gateway = IPS_GetInstance($this->InstanceID)['ConnectionID'];
+            $status = OpenHomeAlarmLink::send(
+                $this->ReadPropertyInteger('OpenHomeAlarmInstance'),
+                trim($this->ReadPropertyString('OpenHomeAlarmSourceID')),
+                'blueiris.' . $gateway . '.' . $eventKey,
+                $occurredAt
+            );
+            if (@IPS_GetObjectIDByIdent('OpenHomeAlarmStatus', $this->InstanceID) !== false) {
+                $this->SetValue('OpenHomeAlarmStatus', $this->OpenHomeAlarmStatusText($status));
+            }
+        }
+
+        private function OpenHomeAlarmStatusText(string $status): string
+        {
+            return $this->Translate(match ($status) {
+                'ready' => 'The selected OpenHomeAlarm source is ready.',
+                'source_invalid' => 'Enter a valid OpenHomeAlarm source ID.',
+                'target_missing' => 'Select an OpenHomeAlarm instance.',
+                'api_unavailable' => 'The OpenHomeAlarm alarm event API is unavailable.',
+                'api_incompatible' => 'The OpenHomeAlarm alarm event API is incompatible.',
+                'api_disabled' => 'The external alarm event API is disabled in OpenHomeAlarm.',
+                'source_disabled' => 'The selected source is disabled in OpenHomeAlarm.',
+                'source_unknown' => 'The source ID is not configured in OpenHomeAlarm.',
+                'accepted' => 'OpenHomeAlarm accepted the alarm.',
+                'duplicate' => 'OpenHomeAlarm already processed this event.',
+                'already_in_alarm' => 'The OpenHomeAlarm area was already in alarm.',
+                'partition_not_armed' => 'The OpenHomeAlarm area was not armed.',
+                'mode_not_allowed' => 'The source is not enabled for the active arming mode.',
+                default => 'OpenHomeAlarm could not process the alarm.'
+            });
         }
 
         private function ShowRecentAlerts(array $alerts): void

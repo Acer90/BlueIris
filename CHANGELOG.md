@@ -12,6 +12,7 @@
 - Einzelkameras können in Symcon für 15 Minuten pausiert werden. Die optionale Kamerasteuerung kann außerdem manuelle Aufnahmen starten und stoppen und zeigt ihren bestätigten Zustand an.
 - **Standbild abrufen** speichert für jede Einzelkamera ein aktuelles JPEG als eigenes Symcon-Bildmedium. Weitere Abrufe behalten die Medien-ID bei.
 - Einzelkameras können neue Blue-Iris-Alarme per authentifiziertem WebHook als Symcon-Ereignisquelle mit Zeitpunkt, Kamera, Auslöser und KI-Ergebnis an Automationen weitergeben.
+- Einzelkameras können neue Blue-Iris-Alarme optional über eine freigegebene Quelle an OpenHomeAlarm in derselben Symcon-Installation weiterleiten.
 
 ## Fixes
 

@@ -548,6 +548,14 @@ PEM;
 
     checkStreamMedia($gatewayModule, $cameraModule);
 
+    $openHomeAlarmRepo = getenv('BLUEIRIS_OPENHOMEALARM_REPO');
+    if (is_string($openHomeAlarmRepo) && $openHomeAlarmRepo !== '') {
+        IPS\ModuleLoader::loadSingleModule($openHomeAlarmRepo . '/OpenHomeAlarm', '{C5D5848C-2A04-1250-63C6-2FE105C1CA84}');
+        require __DIR__ . '/openhomealarm.php';
+        checkOpenHomeAlarmIntegration($gatewayModule, $cameraModule);
+        echo "OpenHomeAlarm integration checks passed.\n";
+    }
+
     echo "BlueIris integration checks passed.\n";
 } finally {
     proc_terminate($fixture);

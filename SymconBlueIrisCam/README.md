@@ -78,6 +78,17 @@ Wähle für eine Symcon-Automation **Bei Änderung** der Variablen **Alarmereign
 | `aiResult` | KI-Ergebnis aus `&MEMO`, etwa `person:92%` |
 
 Fehlende Angaben zu Triggerquelle oder KI-Ergebnis werden als leerer Text weitergegeben. Bei erneuter Zustellung eines der letzten 128 Alarme derselben Kamerainstanz bleibt der Ereigniswert unverändert.
+
+### OpenHomeAlarm anbinden
+
+Die Weiterleitung ist pro Kamera optional. Sie verwendet die lokale Alarmereignis-Schnittstelle von OpenHomeAlarm (API-Version 1) in derselben Symcon-Installation.
+
+1. Richte für die Kamera die **Alarmereignisse für Automationen** ein. Wähle die gewünschte Triggerquelle oder KI-Objekte bereits in der Blue-Iris-Alarmaktion aus.
+2. Lege in OpenHomeAlarm unter **Externe Alarmereignis-Schnittstelle** eine aktive Quellen-ID wie `blueiris.eingang` an. Wähle den Alarmbereich und die erlaubten Scharfmodi. Übernimm die Konfiguration bei unscharfer Anlage.
+3. Aktiviere in der Kamerainstanz unter **OpenHomeAlarm (optional)** die Weiterleitung. Wähle die OpenHomeAlarm-Instanz und trage dieselbe Quellen-ID ein. Verwende je Kamera eine eigene Quellen-ID.
+4. Nach dem Übernehmen liest **OpenHomeAlarm-Verbindung prüfen** die Schnittstellenversion und Quellenfreigabe aus. Die Prüfung sendet kein Alarmereignis.
+
+**Letzte Weiterleitung an OpenHomeAlarm** zeigt das Ergebnis der letzten Zustellung. OpenHomeAlarm entscheidet anhand seiner Quellenfreigabe, des Bereichszustands, des Scharfmodus und des ursprünglichen Alarmzeitpunkts. Fehlgeschlagene Zustellungen werden nicht später nachgeholt. Blue Iris stellt das Alarmereignis weiterhin für deine Symcon-Automationen bereit. [Einrichtung in OpenHomeAlarm](https://github.com/Burki24/OpenHomeAlarm/blob/dev/OpenHomeAlarm/README.md#externe-alarmereignis-schnittstelle)
     
 1. Das Kürzel der Shortname wird in BlueIris definiert, dieser Dient auch diesen Modul zur verknüpfung mit der richtigen Kamera
 
