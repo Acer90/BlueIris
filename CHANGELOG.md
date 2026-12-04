@@ -2,6 +2,7 @@
 
 ## Neu
 
+- Die Bibliothek wird im GitHub-Repository [Burki24/BlueIris](https://github.com/Burki24/BlueIris) weitergeführt. Als Autoren sind Swen Babenschneider und Burkhard Kneiseler aufgeführt.
 - Diese Bibliotheksversion setzt IP-Symcon 9.0 oder höher voraus. Aktualisiere eine ältere Symcon-Installation vor dem Wechsel auf diesen Stand.
 - Gateway und MJPEG-Stream können über HTTPS mit Zertifikatsprüfung verbunden werden. Vorhandene Stream-Medien lassen sich über ihre bisherige Medien-ID auf die neue Adresse umstellen.
 - Das Gateway kann ein öffentliches PEM-Zertifikat für die HTTPS-API und die Prüfung von MJPEG-Streams verwenden.

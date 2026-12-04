@@ -30,8 +30,7 @@ Werden neue Kameras in BlueIris angelegt, so können diese über dieses Modul in
 ## 3. Installation
 
    1. **Bibliothek hinzufügen**\
-       `https://github.com/Acer90/SymconModule`  
-        oder kostenlos im Modulstore unter "Blue Iris"
+       `https://github.com/Burki24/BlueIris` oder kostenlos im Modulstore unter "Blue Iris"
    2. Erstellen der Konfigurator Instance
    3. Konfiguration des Gateways
    4. Erstellen der Module über den Konfigurator
